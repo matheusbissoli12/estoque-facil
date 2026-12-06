@@ -96,7 +96,7 @@ describe('estoque só muda por função (regra 1)', () => {
 
 describe('vendas (regras 2 e 3)', () => {
   it('venda acima do estoque é recusada sem deixar rastro', async () => {
-    await expect(como(U1, 'authenticated', `select registrar_venda($1, 'manual', $2::jsonb)`, [L1, itens(15)])).rejects.toThrow('produtos_quantidade_check')
+    await expect(como(U1, 'authenticated', `select registrar_venda($1, 'manual', $2::jsonb)`, [L1, itens(15)])).rejects.toThrow('Só há 14 un de Café 500g em estoque')
     expect((await db.query<{ n: number }>('select count(*)::int n from vendas')).rows[0].n).toBe(0)
   })
   it('webhook repetido não baixa de novo', async () => {
@@ -228,5 +228,38 @@ describe('lançamento de NF-e (regra 4 e 0004)', () => {
 
   it('anon não lança nota', async () => {
     await expect(como(null, 'anon', `select lancar_nfe($1, $2::jsonb, '[]'::jsonb)`, [L1, nota()])).rejects.toThrow('permission denied')
+  })
+})
+
+describe('cancelamento de venda (0005)', () => {
+  it('devolve o estoque uma vez só e marca a venda como cancelada', async () => {
+    const antes = (await qtdAtual()).q
+    const [{ id }] = await como<{ id: string }>(U1, 'authenticated', `select registrar_venda($1, 'manual', $2::jsonb) id`, [L1, itens(2)])
+    expect((await qtdAtual()).q).toBe(antes - 2)
+
+    const [{ ok }] = await como<{ ok: boolean }>(U1, 'authenticated', `select cancelar_venda($1) ok`, [id])
+    expect(ok).toBe(true)
+    expect((await qtdAtual()).q).toBe(antes)
+    const v = (await db.query<{ status: string }>('select status from vendas where id = $1', [id])).rows[0]
+    expect(v.status).toBe('cancelada')
+    const dev = (await db.query<{ tipo: string; q: number }>(
+      `select tipo, quantidade::float q from movimentacoes where referencia_id = $1 and tipo = 'ajuste'`, [id])).rows
+    expect(dev).toEqual([{ tipo: 'ajuste', q: 2 }])
+
+    const [{ ok: deNovo }] = await como<{ ok: boolean }>(U1, 'authenticated', `select cancelar_venda($1) ok`, [id])
+    expect(deNovo).toBe(false)
+    expect((await qtdAtual()).q).toBe(antes)
+  })
+
+  it('outro usuário e anon não cancelam', async () => {
+    const [{ id }] = await como<{ id: string }>(U1, 'authenticated', `select registrar_venda($1, 'manual', $2::jsonb) id`, [L1, itens(1)])
+    await expect(como(U2, 'authenticated', `select cancelar_venda($1)`, [id])).rejects.toThrow('Sem permissão')
+    await expect(como(null, 'anon', `select cancelar_venda($1)`, [id])).rejects.toThrow('permission denied')
+  })
+
+  it('webhook (service role) cancela', async () => {
+    const [{ id }] = await como<{ id: string }>(null, 'service_role', `select registrar_venda($1, 'nuvemshop', $2::jsonb, 'ped-cancel') id`, [L1, itens(1)])
+    const [{ ok }] = await como<{ ok: boolean }>(null, 'service_role', `select cancelar_venda($1) ok`, [id])
+    expect(ok).toBe(true)
   })
 })

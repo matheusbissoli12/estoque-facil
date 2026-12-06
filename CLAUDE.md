@@ -2,18 +2,18 @@
 
 SaaS de controle de estoque para pequenas lojas. O lojista dá entrada nos produtos pelo XML da NF-e do fornecedor (ou à mão), as vendas chegam da plataforma da loja (ou são lançadas à mão) e baixam o estoque na hora, e uma IA no WhatsApp avisa o dono quando um produto chega ao mínimo que ele definiu — além de responder perguntas sobre o estoque.
 
-`docs/prototipo.html` é a referência de telas, fluxo e identidade visual (abra no navegador). O banco está em `supabase/migrations/` (`0001_schema.sql` = schema original; `0002_seguranca.sql` = endurecimento; `0003_produto.sql` = `criar_produto` e `ajustar_contagem`; `0004_lancar_nfe.sql` = `lancar_nfe` + fator no de-para).
+`docs/prototipo.html` é a referência de telas, fluxo e identidade visual (abra no navegador). O banco está em `supabase/migrations/` (`0001_schema.sql` = schema original; `0002_seguranca.sql` = endurecimento; `0003_produto.sql` = `criar_produto` e `ajustar_contagem`; `0004_lancar_nfe.sql` = `lancar_nfe` + fator no de-para; `0005_vendas.sql` = mensagem de estoque insuficiente + `cancelar_venda`).
 
 ## Estado atual
 
 - [x] 1. Migration do schema + auth + onboarding (`criar_loja`)
 - [x] 2. Estoque (CRUD, mínimo editável) e Painel
 - [x] 3. Parser de NF-e com testes + tela de entrada
-- [ ] 4. Vendas manuais + histórico
+- [x] 4. Vendas manuais + histórico
 - [ ] 5. `webhook-venda` + adaptador Nuvemshop + tela Integrações
 - [ ] 6. `whatsapp-enviar` + gatilho + template; depois `whatsapp-webhook` com IA; depois resumo diário
 
-As telas dos passos 4–6 existem como página provisória (`src/pages/EmBreve.tsx`), já com rota e item na barra lateral.
+As telas dos passos 5–6 existem como página provisória (`src/pages/EmBreve.tsx`), já com rota e item na barra lateral.
 
 ## Stack
 
@@ -34,12 +34,12 @@ docs/prototipo.html
 src/
   pages/        Painel, Estoque, EntradaNFe, Vendas, WhatsApp, Integracoes, Login, Onboarding
   components/   ui/ (shadcn), AppLayout, Marca, NivelEstoque, ProdutoDialog, NFePreview, ChatWhatsApp
-  lib/          supabase.ts, nfe-parser.ts, nfe-casamento.ts, format.ts, estoque.ts (situação, escala, busca), utils.ts
+  lib/          supabase.ts, nfe-parser.ts, nfe-casamento.ts, vendas.ts (carrinho), format.ts, estoque.ts (situação, escala, busca), utils.ts
     __fixtures__/ XMLs de NF-e de exemplo (importados nos testes com ?raw)
   hooks/        useAuth, useLoja, useLojaAtual, useProdutos (+ useRealtimeLoja), useMovimentacoes, useVendas, useNFe, useMensagens
 supabase/
   config.jsonc
-  migrations/   0001_schema.sql … 0004_lancar_nfe.sql
+  migrations/   0001_schema.sql … 0005_vendas.sql
   tests/        regras-db.test.ts (migrations rodando em PGlite)
   functions/    webhook-venda/, whatsapp-enviar/, whatsapp-webhook/, resumo-diario/
     _shared/    supabase-admin.ts, whatsapp.ts, ia.ts
@@ -48,7 +48,7 @@ supabase/
 ## Regras de negócio (não quebrar)
 
 1. **Estoque só muda por função do banco.** Entradas, saídas e ajustes passam por `movimentar_estoque(produto, qtd, tipo, origem, ref)`; vendas por `registrar_venda(loja, origem, itens, pedido_externo, data)`. O front nunca faz `update` em `produtos.quantidade` — e agora nem consegue: o `0002` tira de `authenticated` o direito de gravar `quantidade` e `alertado`. Cadastro manual usa `criar_produto(...)` (produto + saldo inicial como 'entrada'/'manual' na mesma transação); quem cria produto por outro caminho (NF-e) insere com quantidade 0 e lança a entrada. Correção de contagem usa `ajustar_contagem(produto, qtd_contada)`, que calcula a diferença no banco com a linha travada — nunca calcular a diferença no front. Produtos não são apagados (têm histórico): `ativo = false`.
-2. **Sem estoque negativo.** O `check (quantidade >= 0)` barra a venda; o front mostra "Só há X un de [produto] em estoque".
+2. **Sem estoque negativo.** Desde o `0005`, `movimentar_estoque` recusa com a mensagem pronta "Só há X un de [produto] em estoque" (o `check (quantidade >= 0)` segue como última barreira). O front valida o carrinho antes com a mesma frase (`validarCarrinho`) e mostra a mensagem do banco quando o estoque mudou no meio do caminho.
 3. **Webhook idempotente.** `vendas` tem `unique (loja_id, origem, pedido_externo)`; reenvio do mesmo pedido não baixa de novo.
 4. **NF-e não duplica.** `unique (loja_id, chave_acesso)`.
 5. **Alerta uma vez por cruzamento.** O gatilho `trg_alerta_minimo` cria a mensagem pendente e marca `produtos.alertado`; só rearma quando a quantidade volta acima do limite. Regra `near` avisa em `minimo × 1,2`. O gatilho só roda em `update` — produto recém-criado com 0 não gera alerta até a primeira movimentação.
@@ -62,7 +62,7 @@ supabase/
 - Texto do alerta: `to_char(x,'FM999999990.###')` imprimia "10###"; trocado por `fmt_qtd()`.
 - Realtime ligado em `produtos` e `vendas`; bucket privado `nfe` com policies por pasta `{loja_id}/`.
 
-Qualquer mudança no banco vira uma migration nova (`0005_...sql` em diante) e ganha teste em `supabase/tests/regras-db.test.ts`.
+Qualquer mudança no banco vira uma migration nova (`0006_...sql` em diante) e ganha teste em `supabase/tests/regras-db.test.ts`.
 
 ## Fluxos
 
@@ -79,13 +79,15 @@ Qualquer mudança no banco vira uma migration nova (`0005_...sql` em diante) e g
 
 ### Vendas
 
-- Manual: `supabase.rpc('registrar_venda', { p_loja, p_origem: 'manual', p_itens })`.
+- Manual: carrinho com um ou mais produtos (mesmo produto soma; preço vem do cadastro e é editável) → `supabase.rpc('registrar_venda', { p_loja, p_origem: 'manual', p_itens })`.
+- Cancelamento: `cancelar_venda(venda)` devolve cada item com `movimentar_estoque(..., 'ajuste', 'ajuste', venda_id)` e marca `status = 'cancelada'`; chamar de novo não devolve outra vez. Na tela, só vendas manuais têm o botão (as da integração cancelam pela plataforma).
+- Histórico: hoje / 7 / 30 dias no horário de Brasília, com total, nº de vendas e ticket médio (só concluídas).
 - Integração: Edge Function `webhook-venda` (POST, `verify_jwt = false`):
   - Header `x-webhook-secret` comparado com `integracoes.webhook_secret` da loja.
   - Corpo normalizado: `{ loja_id, origem, pedido_id, data, status, itens: [{ sku, quantidade, preco }] }`.
   - Adaptadores por plataforma (`adapters/nuvemshop.ts`, `shopify.ts`, …) convertem o payload nativo nesse formato. Começar pela Nuvemshop e um formato genérico para PDV.
   - SKU desconhecido → responder 422 e registrar em log; não falhar o pedido inteiro em silêncio.
-  - `status = cancelado` → devolver estoque com `movimentar_estoque(..., 'ajuste', 'ajuste', venda_id)` e marcar a venda como cancelada.
+  - `status = cancelado` → chamar `cancelar_venda(venda_id)` (já idempotente).
 - Realtime em `produtos` e `vendas` para o painel atualizar sozinho.
 
 ### IA no WhatsApp
