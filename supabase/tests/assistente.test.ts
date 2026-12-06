@@ -101,15 +101,19 @@ describe('responder (laço de ferramentas)', () => {
 })
 
 describe('processarRecebida', () => {
-  function deps(opts: { pendencia?: Pendencia | null; repetida?: boolean; ia?: string } = {}) {
+  function deps(opts: { pendencia?: Pendencia | null; repetida?: boolean; ia?: string; usuarioAprendido?: string | null } = {}) {
     const enviadas: string[] = []
     const destinos: string[] = []
     const ajustes: unknown[] = []
+    const aprendidos: string[] = []
     let pend = opts.pendencia ?? null
     let perguntas = 0
+    const loja = { id: 'L', nome: 'Mercadinho', whatsapp_dono: '+5527999990000', whatsapp_dono_usuario: opts.usuarioAprendido ?? null }
     const d: DepsConversa = {
       provider: { enviarTexto: async (p, t) => (destinos.push(p), enviadas.push(t), { id: 'w' }), enviarTemplate: async () => ({ id: 'w' }) },
-      lojaPorNumeros: async (nums) => (nums.includes('+5527999990000') ? { id: 'L', nome: 'Mercadinho', whatsapp_dono: '+5527999990000' } : null),
+      lojaDoDono: async ({ usuario, numeros }) =>
+        (usuario && usuario === loja.whatsapp_dono_usuario) || numeros.includes(loja.whatsapp_dono) ? loja : null,
+      aprenderUsuario: async (_l, u) => void aprendidos.push(u),
       gravarRecebida: async () => !opts.repetida,
       gravarEnviada: async () => {},
       historico: async () => [],
@@ -118,9 +122,30 @@ describe('processarRecebida', () => {
       ajustarMinimo: async (...a) => (ajustes.push(a), true),
       perguntarIA: async () => (perguntas++, opts.ia ?? 'resposta da IA'),
     }
-    return { d, enviadas, destinos, ajustes, perguntas: () => perguntas }
+    return { d, enviadas, destinos, ajustes, aprendidos, perguntas: () => perguntas }
   }
-  const msg = (texto: string, de = '+552799990000') => ({ de, id: 'wamid.1', texto, quando: new Date().toISOString() })
+  const msg = (texto: string, de: string | null = '+552799990000', usuario: string | null = null) =>
+    ({ de, usuario, id: 'wamid.1', texto, quando: new Date().toISOString() })
+  const ID = 'BR.13491208655302741918'
+
+  it('aprende o ID de usuário quando chega junto com o número', async () => {
+    const t = deps()
+    await processarRecebida(t.d, msg('oi', '+552799990000', ID))
+    expect(t.aprendidos).toEqual([ID])
+    const t2 = deps({ usuarioAprendido: ID })
+    await processarRecebida(t2.d, msg('oi', '+552799990000', ID))
+    expect(t2.aprendidos).toEqual([]) // já sabia
+  })
+  it('dono com nome de usuário (sem número) é reconhecido pelo ID e recebe a resposta pelo ID', async () => {
+    const t = deps({ usuarioAprendido: ID })
+    expect(await processarRecebida(t.d, msg('quanto tem de café?', null, ID))).toBe('respondida')
+    expect(t.destinos).toEqual([ID])
+  })
+  it('ID nunca visto e sem número: ignorado (não dá para saber se é o dono)', async () => {
+    const t = deps()
+    expect(await processarRecebida(t.d, msg('oi', null, ID))).toBe('ignorada')
+    expect(t.enviadas).toEqual([])
+  })
   const pendencia = (minutos = 1): Pendencia => ({
     tipo: 'ajustar_minimo', criada_em: new Date(Date.now() - minutos * 60_000).toISOString(),
     dados: { produto_id: 'p1', nome: 'Café 500g', minimo_atual: 10, novo_minimo: 15 },

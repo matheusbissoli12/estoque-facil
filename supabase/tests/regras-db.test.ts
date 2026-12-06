@@ -346,3 +346,19 @@ describe('WhatsApp (0007)', () => {
     await expect(como(U1, 'authenticated', `select * from whatsapp_acoes_pendentes`)).rejects.toThrow('permission denied')
   })
 })
+
+describe('ID de usuário do WhatsApp (0008)', () => {
+  it('só o servidor grava o ID; trocar o número do dono apaga o ID antigo', async () => {
+    await expect(como(U1, 'authenticated', `update lojas set whatsapp_dono_usuario = 'BR.1' where id = $1`, [L1])).rejects.toThrow('permission denied')
+    await como(null, 'service_role', `update lojas set whatsapp_dono_usuario = 'BR.123' where id = $1`, [L1])
+    await como(U1, 'authenticated', `update lojas set alerta_regra = 'near' where id = $1`, [L1])
+    const ler = async () => (await db.query<{ u: string | null }>('select whatsapp_dono_usuario u from lojas where id = $1', [L1])).rows[0].u
+    expect(await ler()).toBe('BR.123')
+    await como(U1, 'authenticated', `update lojas set whatsapp_dono = '+5527988887777' where id = $1`, [L1])
+    expect(await ler()).toBeNull()
+  })
+  it('o mesmo ID não pode estar em duas lojas', async () => {
+    await como(null, 'service_role', `update lojas set whatsapp_dono_usuario = 'BR.999' where id = $1`, [L1])
+    await expect(como(null, 'service_role', `update lojas set whatsapp_dono_usuario = 'BR.999' where id = $1`, [L2])).rejects.toThrow('lojas_whatsapp_dono_usuario_unico')
+  })
+})

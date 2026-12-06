@@ -2,7 +2,7 @@
 
 SaaS de controle de estoque para pequenas lojas. O lojista dá entrada nos produtos pelo XML da NF-e do fornecedor (ou à mão), as vendas chegam da plataforma da loja (ou são lançadas à mão) e baixam o estoque na hora, e uma IA no WhatsApp avisa o dono quando um produto chega ao mínimo que ele definiu — além de responder perguntas sobre o estoque.
 
-`docs/prototipo.html` é a referência de telas, fluxo e identidade visual (abra no navegador). O banco está em `supabase/migrations/` (`0001_schema.sql` = schema original; `0002_seguranca.sql` = endurecimento; `0003_produto.sql` = `criar_produto` e `ajustar_contagem`; `0004_lancar_nfe.sql` = `lancar_nfe` + fator no de-para; `0005_vendas.sql` = mensagem de estoque insuficiente + `cancelar_venda`; `0006_integracoes.sql` = credenciais só do servidor + `webhook_logs`; `0007_whatsapp.sql` = fila de envio, template do alerta, consultas da IA).
+`docs/prototipo.html` é a referência de telas, fluxo e identidade visual (abra no navegador). O banco está em `supabase/migrations/` (`0001_schema.sql` = schema original; `0002_seguranca.sql` = endurecimento; `0003_produto.sql` = `criar_produto` e `ajustar_contagem`; `0004_lancar_nfe.sql` = `lancar_nfe` + fator no de-para; `0005_vendas.sql` = mensagem de estoque insuficiente + `cancelar_venda`; `0006_integracoes.sql` = credenciais só do servidor + `webhook_logs`; `0007_whatsapp.sql` = fila de envio, template do alerta, consultas da IA; `0008_whatsapp_usuario.sql` = ID de usuário do dono).
 
 ## Estado atual
 
@@ -39,7 +39,7 @@ src/
   hooks/        useAuth, useLoja, useLojaAtual, useProdutos (+ useRealtimeLoja), useMovimentacoes, useVendas, useNFe, useIntegracoes, useWhatsApp
 supabase/
   config.jsonc
-  migrations/   0001_schema.sql … 0007_whatsapp.sql
+  migrations/   0001_schema.sql … 0008_whatsapp_usuario.sql
   agendamentos.sql  pg_cron (rodar uma vez no SQL Editor; não é migration)
   tests/        regras-db.test.ts (migrations rodando em PGlite), webhook-venda.test.ts, whatsapp.test.ts, assistente.test.ts
   functions/    webhook-venda/ (index.ts, nucleo.ts, tipos.ts, adapters/generico.ts, adapters/nuvemshop.ts),
@@ -66,7 +66,7 @@ supabase/
 - Texto do alerta: `to_char(x,'FM999999990.###')` imprimia "10###"; trocado por `fmt_qtd()`.
 - Realtime ligado em `produtos` e `vendas`; bucket privado `nfe` com policies por pasta `{loja_id}/`.
 
-Qualquer mudança no banco vira uma migration nova (`0008_...sql` em diante) e ganha teste em `supabase/tests/regras-db.test.ts`.
+Qualquer mudança no banco vira uma migration nova (`0009_...sql` em diante) e ganha teste em `supabase/tests/regras-db.test.ts`.
 
 ## Fluxos
 
@@ -105,7 +105,7 @@ Arquivos com lógica pura (`fila.ts`, `conversa.ts`, `assistente.ts`, `ferrament
   - `resumo_diario_estoque` — 4 variáveis: dia, total vendido, nº de vendas, itens críticos. Ex.: "Bom dia! Resumo de {{1}}: {{2}} em {{3}} vendas. No mínimo ou perto dele: {{4}}."
   - Variáveis não podem ter quebra de linha (`paraTemplate` limpa).
 - **Gatilho** — `trg_alerta_minimo` (0007) grava o texto completo e também `template = 'alerta_estoque_baixo'` + `parametros`.
-- **Conversa (`whatsapp-webhook`)** — GET de verificação (`hub.verify_token`); POST conferido por `X-Hub-Signature-256` (HMAC com `WHATSAPP_APP_SECRET`), responde 200 na hora e processa com `EdgeRuntime.waitUntil`. A loja é achada por `lojas.whatsapp_dono` com e sem o 9 extra (celulares antigos chegam como 55DD8 dígitos); a resposta vai para o número exato que escreveu (`from`), porque no Brasil a Meta pode mudar o prefixo; número desconhecido é ignorado sem resposta; `wa_id` único evita responder duas vezes ao reenvio da Meta. `whatsapp_dono` é único entre lojas.
+- **Conversa (`whatsapp-webhook`)** — GET de verificação (`hub.verify_token`); POST conferido por `X-Hub-Signature-256` (HMAC com `WHATSAPP_APP_SECRET`), responde 200 na hora e processa com `EdgeRuntime.waitUntil`. A loja é achada por `lojas.whatsapp_dono` com e sem o 9 extra (celulares antigos chegam como 55DD8 dígitos); a resposta vai para o número exato que escreveu (`from`), porque no Brasil a Meta pode mudar o prefixo; número desconhecido é ignorado sem resposta. **Dono com nome de usuário:** a Meta pode deixar de mandar o número (`from`/`wa_id` ausentes), mas o ID de usuário (BSUID, `from_user_id`, ex. `BR.1349…`) vem sempre. O servidor guarda esse ID em `lojas.whatsapp_dono_usuario` na primeira mensagem que traz número e ID juntos (coluna que o front não grava; zera quando o `whatsapp_dono` muda) e depois reconhece o dono só pelo ID; sem número, a resposta vai no campo `recipient` em vez de `to` (`destinatario()`). ID nunca visto sem número é ignorado; `wa_id` único evita responder duas vezes ao reenvio da Meta. `whatsapp_dono` é único entre lojas.
 - **IA** — `claude-sonnet-5-5` por padrão (`IA_MODELO` troca, ex.: `claude-haiku-5-5`), `client.beta.messages.create` com `output_config.effort = "low"`, cache automático e, no Sonnet 5.5, fallback do servidor para recusas (`server-side-fallback-2026-07-01` + `fallbacks: "default"`; o Haiku 5.5 não tem). Laço manual de tool use (até 6 rodadas), resultados de todas as ferramentas numa mensagem só, erro de ferramenta volta com `is_error`. Histórico: últimas 12 mensagens das 24h. A data de hoje vai junto da pergunta (não no system, para não quebrar o cache).
 - **Ferramentas** (loja fixada pelo código, nunca pelo input do modelo): `consultar_produto` (→ `buscar_produtos`, sem acento, por palavra/SKU/EAN), `produtos_criticos`, `vendas_periodo` (datas AAAA-MM-DD, dia inteiro em Brasília → `resumo_vendas`), `pedido_reposicao` (`max(minimo × 2 − quantidade, 1)`), `ajustar_minimo`.
 - **Confirmação** — `ajustar_minimo` só grava a intenção em `whatsapp_acoes_pendentes`. Quem executa é `conversa.ts` quando a próxima mensagem do dono é "sim" (vale 15 min); "não" cancela; qualquer outra mensagem descarta. A confirmação não depende de o modelo seguir instruções.

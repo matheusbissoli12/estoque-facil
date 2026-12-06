@@ -58,12 +58,12 @@ export class CloudApiProvider implements WhatsAppProvider {
   }
 
   enviarTexto(para: string, texto: string) {
-    return this.enviar({ to: paraDestino(para), type: 'text', text: { preview_url: false, body: texto } })
+    return this.enviar({ ...destinatario(para), type: 'text', text: { preview_url: false, body: texto } })
   }
 
   enviarTemplate(para: string, nome: string, parametros: string[], idioma = 'pt_BR') {
     return this.enviar({
-      to: paraDestino(para),
+      ...destinatario(para),
       type: 'template',
       template: {
         name: nome,
@@ -101,6 +101,17 @@ export function variantesNumeroBR(numero: string): string[] {
  */
 export const paraDestino = (numero: string) => `+${digitos(numero)}`
 
+/**
+ * ID de usuário do WhatsApp (BSUID): país + "." + até 128 alfanuméricos, ex.
+ * "BR.13491208655302741918" (ou "BR.ENT.…"). Vem sempre nas mensagens recebidas,
+ * mesmo quando o número não vem (usuário com nome de usuário).
+ */
+export const ehUsuarioWhatsApp = (v: string) => /^[A-Z]{2}\.(ENT\.)?[A-Za-z0-9]{1,128}$/.test(v)
+
+/** Número → campo "to"; ID de usuário → campo "recipient" (a Meta usa um ou outro). */
+export const destinatario = (para: string): { to: string } | { recipient: string } =>
+  ehUsuarioWhatsApp(para) ? { recipient: para } : { to: paraDestino(para) }
+
 export const JANELA_MS = 24 * 60 * 60 * 1000
 export const dentroDaJanela = (ultimaRecebida: string | null, agora = Date.now()) =>
   Boolean(ultimaRecebida) && agora - Date.parse(ultimaRecebida!) < JANELA_MS
@@ -118,17 +129,44 @@ export async function assinaturaMetaConfere(corpoCru: string, cabecalho: string 
   return dif === 0
 }
 
+export type MensagemRecebida = {
+  /** Número em E.164; null quando o usuário adotou nome de usuário e a Meta não mandou o número. */
+  de: string | null
+  /** ID de usuário (BSUID, `from_user_id`); vem sempre nas contas novas. */
+  usuario: string | null
+  id: string
+  texto: string
+  quando: string
+}
+
+type MensagemMeta = {
+  from?: string
+  from_user_id?: string
+  id?: string
+  type?: string
+  timestamp?: string
+  text?: { body?: string }
+  button?: { text?: string }
+  interactive?: { button_reply?: { title?: string } }
+}
+type ValorMeta = { messages?: MensagemMeta[]; contacts?: { wa_id?: string; user_id?: string }[] }
+
 /** Mensagens de texto recebidas num POST do webhook da Meta (ignora status de entrega e mídia). */
-export function textosRecebidos(corpo: unknown): { de: string; id: string; texto: string; quando: string }[] {
-  const saida: { de: string; id: string; texto: string; quando: string }[] = []
-  const entradas = (corpo as { entry?: { changes?: { value?: { messages?: unknown[] } }[] }[] })?.entry ?? []
+export function textosRecebidos(corpo: unknown): MensagemRecebida[] {
+  const saida: MensagemRecebida[] = []
+  const entradas = (corpo as { entry?: { changes?: { value?: ValorMeta }[] }[] })?.entry ?? []
   for (const e of entradas) {
     for (const c of e.changes ?? []) {
-      for (const m of (c.value?.messages ?? []) as { from?: string; id?: string; type?: string; timestamp?: string; text?: { body?: string }; button?: { text?: string }; interactive?: { button_reply?: { title?: string } } }[]) {
+      const contatos = c.value?.contacts ?? []
+      for (const m of c.value?.messages ?? []) {
         const texto = m.type === 'text' ? m.text?.body : m.type === 'button' ? m.button?.text : m.interactive?.button_reply?.title
-        if (!m.from || !m.id || !texto) continue
+        // ID de usuário: na mensagem; se faltar, no contato (o único, ou o do mesmo wa_id).
+        const contato = contatos.length === 1 ? contatos[0] : contatos.find((k) => k.wa_id && k.wa_id === m.from)
+        const usuario = m.from_user_id ?? contato?.user_id ?? null
+        const de = m.from ? `+${digitos(m.from)}` : null
+        if ((!de && !usuario) || !m.id || !texto) continue
         const ts = Number(m.timestamp)
-        saida.push({ de: `+${digitos(m.from)}`, id: m.id, texto: texto.trim(), quando: new Date(Number.isFinite(ts) ? ts * 1000 : Date.now()).toISOString() })
+        saida.push({ de, usuario, id: m.id, texto: texto.trim(), quando: new Date(Number.isFinite(ts) ? ts * 1000 : Date.now()).toISOString() })
       }
     }
   }

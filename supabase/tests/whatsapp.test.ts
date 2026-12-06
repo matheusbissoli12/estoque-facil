@@ -94,10 +94,42 @@ it('extrai só as mensagens de texto (e respostas de botão) do webhook', () => 
     statuses: [{ id: 'wamid.0', status: 'delivered' }],
   } }] }] }
   expect(textosRecebidos(corpo)).toEqual([
-    { de: '+5527999990000', id: 'wamid.1', texto: 'Quanto tem de café?', quando: '2025-12-06T12:00:00.000Z' },
-    { de: '+5527999990000', id: 'wamid.3', texto: 'Sim', quando: '2025-12-06T12:00:02.000Z' },
+    { de: '+5527999990000', usuario: null, id: 'wamid.1', texto: 'Quanto tem de café?', quando: '2025-12-06T12:00:00.000Z' },
+    { de: '+5527999990000', usuario: null, id: 'wamid.3', texto: 'Sim', quando: '2025-12-06T12:00:02.000Z' },
   ])
   expect(textosRecebidos({ entry: [{ changes: [{ value: { statuses: [{}] } }] }] })).toEqual([])
+})
+
+it('usuário com nome de usuário: sem número, identificado pelo ID (from_user_id)', () => {
+  const comId = { entry: [{ changes: [{ value: {
+    contacts: [{ wa_id: '5527999990000', user_id: 'BR.13491208655302741918' }],
+    messages: [{ from: '5527999990000', from_user_id: 'BR.13491208655302741918', id: 'wamid.4', timestamp: '1765022400', type: 'text', text: { body: 'oi' } }],
+  } }] }] }
+  expect(textosRecebidos(comId)[0]).toMatchObject({ de: '+5527999990000', usuario: 'BR.13491208655302741918' })
+
+  const semNumero = { entry: [{ changes: [{ value: {
+    contacts: [{ user_id: 'BR.13491208655302741918', profile: { username: '@dono' } }],
+    messages: [{ id: 'wamid.5', timestamp: '1765022400', type: 'text', text: { body: 'oi' } }],
+  } }] }] }
+  expect(textosRecebidos(semNumero)).toEqual([
+    { de: null, usuario: 'BR.13491208655302741918', id: 'wamid.5', texto: 'oi', quando: '2025-12-06T12:00:00.000Z' },
+  ])
+
+  const semNada = { entry: [{ changes: [{ value: { messages: [{ id: 'wamid.6', type: 'text', text: { body: 'oi' } }] } }] }] }
+  expect(textosRecebidos(semNada)).toEqual([])
+})
+
+it('ID de usuário vai no campo recipient; número vai no to', async () => {
+  const { destinatario, ehUsuarioWhatsApp } = await import('../functions/_shared/whatsapp.ts')
+  expect(destinatario('BR.13491208655302741918')).toEqual({ recipient: 'BR.13491208655302741918' })
+  expect(destinatario('US.ENT.11815799212886844830')).toEqual({ recipient: 'US.ENT.11815799212886844830' })
+  expect(destinatario('+55 27 99999-0000')).toEqual({ to: '+5527999990000' })
+  expect(ehUsuarioWhatsApp('5527999990000')).toBe(false)
+
+  const { f, chamadas } = fetchFalso([])
+  await new CloudApiProvider('tok', '123', 'v26.0', f).enviarTexto('BR.13491208655302741918', 'oi')
+  expect(chamadas[0].corpo).toMatchObject({ recipient: 'BR.13491208655302741918', type: 'text' })
+  expect(chamadas[0].corpo).not.toHaveProperty('to')
 })
 
 describe('enviarFila', () => {

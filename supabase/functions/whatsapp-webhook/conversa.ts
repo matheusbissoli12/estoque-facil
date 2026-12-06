@@ -1,14 +1,21 @@
 // Uma mensagem recebida do dono: acha a loja, trata o "sim" de uma ação pendente
 // e, no resto, pergunta à IA. Sem dependências de Deno (testável no Vitest).
-import { variantesNumeroBR, type WhatsAppProvider } from '../_shared/whatsapp.ts'
+import { variantesNumeroBR, type MensagemRecebida, type WhatsAppProvider } from '../_shared/whatsapp.ts'
 import { RESPOSTA_FALHA, type Turno } from './assistente.ts'
 
-export type Pendencia = { tipo: 'ajustar_minimo'; dados: { produto_id: string; nome: string; minimo_atual: number; novo_minimo: number }; criada_em: string }
+export type LojaDono = { id: string; nome: string; whatsapp_dono: string; whatsapp_dono_usuario: string | null }
+
+export type Pendencia ={ tipo: 'ajustar_minimo'; dados: { produto_id: string; nome: string; minimo_atual: number; novo_minimo: number }; criada_em: string }
 
 export interface DepsConversa {
   provider: WhatsAppProvider
-  /** Loja cujo whatsapp_dono é um dos números (com/sem o 9 extra). */
-  lojaPorNumeros(numeros: string[]): Promise<{ id: string; nome: string; whatsapp_dono: string } | null>
+  /**
+   * Loja do dono: primeiro pelo ID de usuário já aprendido (whatsapp_dono_usuario),
+   * depois pelo número (whatsapp_dono, com/sem o 9 extra).
+   */
+  lojaDoDono(contato: { usuario: string | null; numeros: string[] }): Promise<LojaDono | null>
+  /** Guarda o ID de usuário do dono (só o servidor grava; ver migration 0008). */
+  aprenderUsuario(lojaId: string, usuario: string): Promise<void>
   /** Grava a mensagem recebida; false se o wa_id já existia (reenvio da Meta). */
   gravarRecebida(lojaId: string, waId: string, texto: string, quando: string): Promise<boolean>
   gravarEnviada(lojaId: string, texto: string, waId: string | null, erro: string | null): Promise<void>
@@ -35,19 +42,26 @@ export type Desfecho = 'ignorada' | 'repetida' | 'confirmada' | 'cancelada' | 'r
 
 export async function processarRecebida(
   d: DepsConversa,
-  msg: { de: string; id: string; texto: string; quando: string },
+  msg: MensagemRecebida,
   agora = Date.now(),
 ): Promise<Desfecho> {
-  // Número desconhecido: ignora sem responder (não vira canal aberto para qualquer um).
-  const loja = await d.lojaPorNumeros(variantesNumeroBR(msg.de))
+  // Dono desconhecido: ignora sem responder (não vira canal aberto para qualquer um).
+  // Só pelo ID de usuário, sem número, só reconhece quem já foi aprendido antes.
+  const loja = await d.lojaDoDono({ usuario: msg.usuario, numeros: msg.de ? variantesNumeroBR(msg.de) : [] })
   if (!loja) return 'ignorada'
   if (!(await d.gravarRecebida(loja.id, msg.id, msg.texto, msg.quando))) return 'repetida'
 
+  // Número e ID juntos de um dono reconhecido pelo número: guarda o ID para quando
+  // ele adotar nome de usuário e a Meta parar de mandar o número.
+  if (msg.de && msg.usuario && loja.whatsapp_dono_usuario !== msg.usuario) {
+    await d.aprenderUsuario(loja.id, msg.usuario)
+  }
+
   const responder = async (texto: string) => {
     try {
-      // Responde ao número exato que escreveu: no Brasil a Meta pode mudar o prefixo
-      // (o 9 extra), então ele pode não bater com o whatsapp_dono cadastrado.
-      const r = await d.provider.enviarTexto(msg.de, texto)
+      // Responde a quem escreveu: pelo número exato (no Brasil a Meta pode mudar o
+      // prefixo) ou, sem número, pelo ID de usuário (campo "recipient").
+      const r = await d.provider.enviarTexto(msg.de ?? msg.usuario!, texto)
       await d.gravarEnviada(loja.id, texto, r.id, null)
     } catch (e) {
       await d.gravarEnviada(loja.id, texto, null, (e as Error).message)

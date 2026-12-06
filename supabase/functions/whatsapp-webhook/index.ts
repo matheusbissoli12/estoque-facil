@@ -108,9 +108,20 @@ function criarDeps(): DepsConversa {
 
   return {
     provider,
-    async lojaPorNumeros(numeros) {
-      const { data } = await db.from('lojas').select('id, nome, whatsapp_dono').in('whatsapp_dono', numeros).limit(1).maybeSingle()
+    async lojaDoDono({ usuario, numeros }) {
+      const campos = 'id, nome, whatsapp_dono, whatsapp_dono_usuario'
+      if (usuario) {
+        const { data } = await db.from('lojas').select(campos).eq('whatsapp_dono_usuario', usuario).maybeSingle()
+        if (data) return data
+      }
+      if (!numeros.length) return null
+      const { data } = await db.from('lojas').select(campos).in('whatsapp_dono', numeros).limit(1).maybeSingle()
       return data
+    },
+    async aprenderUsuario(lojaId, usuario) {
+      // Conflito no índice único (o ID já está noutra loja) não impede a conversa.
+      const { error } = await db.from('lojas').update({ whatsapp_dono_usuario: usuario }).eq('id', lojaId)
+      if (error) console.error('aprenderUsuario', lojaId, error.message)
     },
     async gravarRecebida(lojaId, waId, texto, quando) {
       const { error } = await db.from('whatsapp_mensagens').insert({
