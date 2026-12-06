@@ -103,11 +103,12 @@ describe('responder (laço de ferramentas)', () => {
 describe('processarRecebida', () => {
   function deps(opts: { pendencia?: Pendencia | null; repetida?: boolean; ia?: string } = {}) {
     const enviadas: string[] = []
+    const destinos: string[] = []
     const ajustes: unknown[] = []
     let pend = opts.pendencia ?? null
     let perguntas = 0
     const d: DepsConversa = {
-      provider: { enviarTexto: async (_p, t) => (enviadas.push(t), { id: 'w' }), enviarTemplate: async () => ({ id: 'w' }) },
+      provider: { enviarTexto: async (p, t) => (destinos.push(p), enviadas.push(t), { id: 'w' }), enviarTemplate: async () => ({ id: 'w' }) },
       lojaPorNumeros: async (nums) => (nums.includes('+5527999990000') ? { id: 'L', nome: 'Mercadinho', whatsapp_dono: '+5527999990000' } : null),
       gravarRecebida: async () => !opts.repetida,
       gravarEnviada: async () => {},
@@ -117,7 +118,7 @@ describe('processarRecebida', () => {
       ajustarMinimo: async (...a) => (ajustes.push(a), true),
       perguntarIA: async () => (perguntas++, opts.ia ?? 'resposta da IA'),
     }
-    return { d, enviadas, ajustes, perguntas: () => perguntas }
+    return { d, enviadas, destinos, ajustes, perguntas: () => perguntas }
   }
   const msg = (texto: string, de = '+552799990000') => ({ de, id: 'wamid.1', texto, quando: new Date().toISOString() })
   const pendencia = (minutos = 1): Pendencia => ({
@@ -134,6 +135,7 @@ describe('processarRecebida', () => {
     const t = deps()
     expect(await processarRecebida(t.d, msg('quanto tem de café?'))).toBe('respondida')
     expect(t.enviadas).toEqual(['resposta da IA'])
+    expect(t.destinos).toEqual(['+552799990000']) // responde ao número que escreveu
   })
   it('reenvio da Meta (mesmo wa_id) não responde de novo', async () => {
     const t = deps({ repetida: true })

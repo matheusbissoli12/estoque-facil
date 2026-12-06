@@ -22,16 +22,23 @@ export class ErroWhatsApp extends Error {
   }
 }
 
-/** Códigos de erro da Cloud API que valem nova tentativa (limite de taxa / serviço). */
-const TRANSITORIOS = new Set([4, 80007, 130429, 131016, 131048, 131056, 133004])
+/**
+ * Códigos que a documentação da Meta manda tentar de novo (limite de taxa, serviço
+ * indisponível, erro desconhecido). 131048 (restrição por spam) e 130403/131050
+ * (usuário bloqueou) NÃO entram: repetir não resolve.
+ */
+const TRANSITORIOS = new Set([2, 4, 80007, 130429, 131000, 131016, 131056, 133004])
 const FORA_DA_JANELA = 131047
+
+/** Versão da Graph API (lista da Meta: v26.0 de 29/07/2026 é a mais recente). Troque por WHATSAPP_API_VERSION. */
+export const VERSAO_PADRAO = 'v26.0'
 
 /** WhatsApp Cloud API (graph.facebook.com/{versão}/{PHONE_ID}/messages). */
 export class CloudApiProvider implements WhatsAppProvider {
   constructor(
     private readonly token: string,
     private readonly phoneId: string,
-    private readonly versao = 'v23.0',
+    private readonly versao = VERSAO_PADRAO,
     private readonly http: typeof fetch = (...a) => fetch(...a),
   ) {}
 
@@ -51,12 +58,12 @@ export class CloudApiProvider implements WhatsAppProvider {
   }
 
   enviarTexto(para: string, texto: string) {
-    return this.enviar({ to: digitos(para), type: 'text', text: { preview_url: false, body: texto } })
+    return this.enviar({ to: paraDestino(para), type: 'text', text: { preview_url: false, body: texto } })
   }
 
   enviarTemplate(para: string, nome: string, parametros: string[], idioma = 'pt_BR') {
     return this.enviar({
-      to: digitos(para),
+      to: paraDestino(para),
       type: 'template',
       template: {
         name: nome,
@@ -69,7 +76,7 @@ export class CloudApiProvider implements WhatsAppProvider {
   }
 }
 
-/** Variáveis de template não aceitam quebra de linha, tab nem 4+ espaços seguidos. */
+/** Variáveis de template numa linha só (quebras e espaços repetidos viram um espaço) — por segurança: o texto aparece dentro de uma frase do template. */
 export function paraTemplate(valor: string) {
   return String(valor).replace(/\s+/g, ' ').trim() || '-'
 }
@@ -87,6 +94,12 @@ export function variantesNumeroBR(numero: string): string[] {
   if (d.startsWith('55') && d.length === 12 && /[6-9]/.test(d[4])) v.add(`+${d.slice(0, 4)}9${d.slice(4)}`)
   return [...v]
 }
+
+/**
+ * Destinatário sempre com "+" e código do país: sem o "+", a Cloud API prefixa o código
+ * do país do número da empresa (5527… poderia virar 555527…).
+ */
+export const paraDestino = (numero: string) => `+${digitos(numero)}`
 
 export const JANELA_MS = 24 * 60 * 60 * 1000
 export const dentroDaJanela = (ultimaRecebida: string | null, agora = Date.now()) =>
@@ -129,5 +142,5 @@ export function criarProvider(env: (k: string) => string | undefined): WhatsAppP
   const token = env('WHATSAPP_TOKEN')
   const phoneId = env('WHATSAPP_PHONE_ID')
   if (!token || !phoneId) throw new Error('Configure WHATSAPP_TOKEN e WHATSAPP_PHONE_ID.')
-  return new CloudApiProvider(token, phoneId, env('WHATSAPP_API_VERSION') ?? 'v23.0')
+  return new CloudApiProvider(token, phoneId, env('WHATSAPP_API_VERSION') ?? VERSAO_PADRAO)
 }

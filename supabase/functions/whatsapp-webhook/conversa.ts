@@ -45,7 +45,9 @@ export async function processarRecebida(
 
   const responder = async (texto: string) => {
     try {
-      const r = await d.provider.enviarTexto(loja.whatsapp_dono, texto)
+      // Responde ao número exato que escreveu: no Brasil a Meta pode mudar o prefixo
+      // (o 9 extra), então ele pode não bater com o whatsapp_dono cadastrado.
+      const r = await d.provider.enviarTexto(msg.de, texto)
       await d.gravarEnviada(loja.id, texto, r.id, null)
     } catch (e) {
       await d.gravarEnviada(loja.id, texto, null, (e as Error).message)

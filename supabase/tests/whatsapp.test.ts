@@ -30,7 +30,8 @@ describe('CloudApiProvider', () => {
     expect(await p.enviarTexto('+55 27 99999-0000', 'oi')).toEqual({ id: 'wamid.X' })
     await p.enviarTemplate('+5527999990000', 'alerta_estoque_baixo', ['Café\n500g', '9 un', '10', '11'])
     expect(chamadas[0].url).toBe('https://graph.facebook.com/v23.0/123/messages')
-    expect(chamadas[0].corpo).toEqual({ messaging_product: 'whatsapp', recipient_type: 'individual', to: '5527999990000', type: 'text', text: { preview_url: false, body: 'oi' } })
+    expect(chamadas[0].corpo).toEqual({ messaging_product: 'whatsapp', recipient_type: 'individual', to: '+5527999990000', type: 'text', text: { preview_url: false, body: 'oi' } })
+    expect(chamadas[1].corpo.to).toBe('+5527999990000')
     expect(chamadas[1].corpo.template).toEqual({
       name: 'alerta_estoque_baixo',
       language: { code: 'pt_BR' },
@@ -40,15 +41,20 @@ describe('CloudApiProvider', () => {
 
   it('classifica erros: fora da janela, transitório e definitivo', async () => {
     const { f } = fetchFalso([
-      { status: 400, corpo: { error: { code: 131047, message: 'Re-engagement message' } } },
+      { status: 400, corpo: { error: { code: 131047, message: 'More than 24 hours have passed since the recipient last replied to the sender number.' } } },
       { status: 429, corpo: { error: { code: 130429, message: 'Rate limit' } } },
       { status: 400, corpo: { error: { code: 132001, message: 'Template does not exist' } } },
+      { status: 400, corpo: { error: { code: 131048, message: 'Spam rate limit hit' } } },
+      { status: 500, corpo: { error: { code: 131000, message: 'Something went wrong' } } },
     ])
     const p = new CloudApiProvider('tok', '123', 'v23.0', f)
     const erro = (pr: Promise<unknown>) => pr.then(() => null, (e: ErroWhatsApp) => e)
     expect(await erro(p.enviarTexto('+5527999990000', 'x'))).toMatchObject({ codigo: 131047, foraDaJanela: true, transitorio: false })
     expect(await erro(p.enviarTexto('+5527999990000', 'x'))).toMatchObject({ codigo: 130429, transitorio: true })
     expect(await erro(p.enviarTemplate('+5527999990000', 'x', []))).toMatchObject({ codigo: 132001, transitorio: false, message: 'Template does not exist' })
+    // restrição por spam: repetir não resolve
+    expect(await erro(p.enviarTexto('+5527999990000', 'x'))).toMatchObject({ codigo: 131048, transitorio: false })
+    expect(await erro(p.enviarTexto('+5527999990000', 'x'))).toMatchObject({ codigo: 131000, transitorio: true })
   })
 })
 
