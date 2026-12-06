@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Estoque Fácil — protótipo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: ferramenta de trabalho de lojista, direta e calma.
+   IDEA: etiqueta de prateleira de almoxarifado — cada produto é uma etiqueta com barra de nível.
+   PICTURE: o próprio app funcionando: barras de nível do estoque + conversa de WhatsApp.
+   COLOUR and TYPE: branco, tinta #0b0b10, verde sinal #00a862, névoa #eafaf2; Space Grotesk + Inter.
+   LAYOUT: barra lateral de abas, área de trabalho larga; no celular abas viram linha rolável. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#07130d);--ink:light-dark(#0b0b10,#e9f3ee);--mute:light-dark(#5b5f6b,#9fb3a8);--line:light-dark(#e3e6ea,#1d2d25);--card:light-dark(#ffffff,#0c1c14);--mist:light-dark(#eafaf2,#0f2a1d);--go:#00a862;--warn:light-dark(#c2410c,#fb923c);--bad:light-dark(#d1242f,#ff6b6b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.1;margin:0;text-wrap:balance}
+h1{font-size:clamp(26px,3.2vw,36px)}h2{font-size:22px}h3{font-size:17px}
+button,input,select{font:inherit;font-size:16px}
+button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;font-weight:600}
+button.pri{background:var(--go);border-color:var(--go);color:#fff}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+input,select{min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);width:100%}
+label{font-size:13px;color:var(--mute);display:grid;gap:4px}
+table{width:100%;border-collapse:collapse}th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}th{font-size:13px;color:var(--mute);font-weight:500}td.n,th.n{text-align:right;white-space:nowrap}
+.scroll{overflow-x:auto}
+.muted{color:var(--mute);font-size:14px}.tag{display:inline-block;font-size:13px;padding:2px 8px;border-radius:99px;background:var(--mist);white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<style>
+.app{display:grid;grid-template-columns:230px minmax(0,1fr);min-height:100vh}
+nav.side{background:var(--ink);color:var(--bg);padding:24px 14px;display:flex;flex-direction:column;gap:4px}
+nav.side .brand{font:700 20px "Space Grotesk",sans-serif;padding:0 10px 18px;display:flex;gap:10px;align-items:center}
+nav.side .brand i{width:28px;height:28px;border-radius:7px;background:var(--go);display:block}
+nav.side a{color:inherit;text-decoration:none;padding:11px 12px;border-radius:10px;opacity:.75;display:flex;justify-content:space-between;align-items:center;flex:none}
+nav.side a.on{background:var(--go);opacity:1;color:#fff}nav.side a:hover{opacity:1}
+nav.side .b{background:var(--bad);color:#fff;font-size:12px;border-radius:99px;padding:0 7px}
+main{padding:clamp(20px,3vw,40px) max(4vw,16px);max-width:1240px;width:100%}
+.head{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap;margin-bottom:22px}
+.proto{font-size:13px;color:var(--mute);margin-top:6px}
+@media(max-width:860px){.app{grid-template-columns:1fr}nav.side{flex-direction:row;overflow-x:auto;padding:10px;position:sticky;top:0;z-index:5}nav.side .brand{padding:0 10px 0 4px}}
+</style>
+<div class="app">
+<nav class="side" id="nav">
+  <div class="brand"><i></i>Estoque Fácil</div>
+  <a href="#painel" data-v="painel">Painel</a>
+  <a href="#estoque" data-v="estoque">Estoque <span class="b" id="nLow"></span></a>
+  <a href="#entrada" data-v="entrada">Entrada por NF-e</a>
+  <a href="#vendas" data-v="vendas">Vendas</a>
+  <a href="#whatsapp" data-v="whatsapp">IA no WhatsApp</a>
+  <a href="#integracoes" data-v="integracoes">Integrações</a>
+</nav>
+<main>
+
+<style>
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:24px}
+.kpi{border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--card)}
+.kpi b{display:block;font:700 clamp(24px,3vw,32px) "Space Grotesk",sans-serif;white-space:nowrap}
+.kpi.alert{background:var(--mist);border-color:var(--go)}
+.grid2{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px}
+@media(max-width:900px){.grid2{grid-template-columns:1fr}}
+.box{border:1px solid var(--line);border-radius:14px;padding:18px;background:var(--card)}
+.lvl{display:grid;grid-template-columns:minmax(0,1fr) 90px;gap:4px 12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.lvl .bar{grid-column:1/-1;height:10px;border-radius:99px;background:var(--mist);position:relative;overflow:hidden}
+.lvl .bar i{position:absolute;inset:0 auto 0 0;border-radius:99px;background:var(--go);transition:width .4s}
+.lvl .bar u{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--ink)}
+.lvl.low .bar i{background:var(--bad)}.lvl.near .bar i{background:var(--warn)}
+.lvl span.q{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.feed div{padding:8px 0;border-bottom:1px solid var(--line);font-size:14px;display:flex;gap:10px;justify-content:space-between}
+.feed time{color:var(--mute);white-space:nowrap}
+</style>
+<section id="v-painel" hidden>
+  <div class="head"><div><h1 id="pTitle">Painel</h1><div class="proto">Protótipo com dados de exemplo — tudo funciona e fica salvo neste navegador.</div></div>
+  <button id="reset">Restaurar exemplo</button></div>
+  <div class="kpis" id="kpis"></div>
+  <div class="grid2">
+    <div class="box"><h3>Nível do estoque <span class="muted">— traço preto = mínimo definido</span></h3><div id="levels"></div></div>
+    <div class="box"><h3>Últimas movimentações</h3><div class="feed" id="feed"></div></div>
+  </div>
+</section>
+
+<style>
+.tools{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}.tools input{max-width:320px}
+.minin{width:80px;min-height:38px;text-align:right}
+.st{font-size:13px;font-weight:600;white-space:nowrap}.st.low{color:var(--bad)}.st.near{color:var(--warn)}.st.ok{color:var(--go)}
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);padding:22px;width:min(520px,94vw)}
+dialog::backdrop{background:#0008}
+.form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.form .full{grid-column:1/-1}
+.row{display:flex;gap:10px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+</style>
+<section id="v-estoque" hidden>
+  <div class="head"><div><h1>Estoque</h1><div class="proto">Edite o mínimo direto na tabela; o alerta do WhatsApp usa esse número.</div></div>
+  <button class="pri" id="addP">+ Produto manual</button></div>
+  <div class="tools"><input id="q" placeholder="Buscar por nome, SKU ou EAN" aria-label="Buscar"><select id="fil" aria-label="Filtro" style="max-width:220px"><option value="">Todos</option><option value="low">Abaixo do mínimo</option><option value="near">Perto do mínimo</option></select></div>
+  <table class="stack"><thead><tr><th>SKU</th><th>Produto</th><th class="n">Qtd</th><th class="n">Mínimo</th><th class="n">Custo</th><th class="n">Preço</th><th>Situação</th><th></th></tr></thead><tbody id="tbP"></tbody></table>
+</section>
+
+<dialog id="dlgP"><form id="fP" class="form" method="dialog">
+  <h2 class="full" id="dlgPt">Novo produto</h2>
+  <label class="full">Nome<input name="nome" required></label>
+  <label>SKU<input name="sku" required></label><label>EAN (código de barras)<input name="ean" inputmode="numeric"></label>
+  <label>Quantidade<input name="qtd" type="number" min="0" step="1" value="0"></label><label>Mínimo desejado<input name="min" type="number" min="0" step="1" value="5"></label>
+  <label>Custo (R$)<input name="custo" type="number" min="0" step="0.01" value="0"></label><label>Preço de venda (R$)<input name="preco" type="number" min="0" step="0.01" value="0"></label>
+  <div class="row full"><button type="button" id="cancP">Cancelar</button><button class="pri" type="submit">Salvar</button></div>
+</form></dialog>
+
+<style>
+.drop{border:2px dashed var(--go);border-radius:16px;background:var(--mist);padding:32px 20px;text-align:center;display:grid;gap:12px;justify-items:center}
+.drop.over{background:var(--go);color:#fff}
+.nfhead{display:flex;gap:16px;flex-wrap:wrap;margin:20px 0 10px}.nfhead div{background:var(--mist);border-radius:10px;padding:8px 12px;font-size:14px}
+.match{font-size:13px;white-space:nowrap}.match.new{color:var(--warn)}.match.ok{color:var(--go)}
+</style>
+<section id="v-entrada" hidden>
+  <div class="head"><div><h1>Entrada por nota fiscal</h1><div class="proto">Solte o XML da NF-e do fornecedor. Os itens são lidos, casados com o estoque por EAN/SKU e somados ao confirmar.</div></div></div>
+  <label class="drop" id="drop" for="xml">
+    <b style="font:700 20px 'Space Grotesk'">Arraste o XML da NF-e aqui</b>
+    <span class="muted">ou clique para escolher o arquivo (.xml)</span>
+    <input type="file" id="xml" accept=".xml,text/xml" hidden>
+    <button type="button" id="demoNF">Usar uma NF-e de exemplo</button>
+  </label>
+  <div id="nfOut"></div>
+</section>
+
+<style>
+.vgrid{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:900px){.vgrid{grid-template-columns:1fr}}
+.src{font-size:12px;padding:2px 8px;border-radius:99px;white-space:nowrap}.src.m{background:var(--mist)}.src.i{background:var(--ink);color:var(--bg)}
+</style>
+<section id="v-vendas" hidden>
+  <div class="head"><div><h1>Histórico de vendas</h1><div class="proto">Toda venda — manual ou vinda da loja — desconta o estoque na hora.</div></div>
+  <button id="simV">Simular venda vinda da loja</button></div>
+  <div class="vgrid">
+    <form class="box form" id="fV"><h3 class="full">Registrar venda manual</h3>
+      <label class="full">Produto<select name="pid" id="vP" required></select></label>
+      <label>Quantidade<input name="qtd" type="number" min="1" step="1" value="1" required></label>
+      <label>Preço unit. (R$)<input name="preco" type="number" min="0" step="0.01" id="vPr"></label>
+      <div class="full muted" id="vInfo"></div>
+      <div class="row full"><button class="pri" type="submit">Registrar venda</button></div>
+    </form>
+    <div class="box"><div class="scroll"><table class="stack"><thead><tr><th>Data</th><th>Origem</th><th>Itens</th><th class="n">Total</th></tr></thead><tbody id="tbV"></tbody></table></div></div>
+  </div>
+</section>
+
+<style>
+.wa{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,380px);gap:20px;align-items:start}
+@media(max-width:900px){.wa{grid-template-columns:1fr}}
+.phone{border-radius:28px;background:#0b141a;padding:10px;box-shadow:0 20px 40px -20px #0006}
+.phone .top{color:#e9edef;display:flex;gap:10px;align-items:center;padding:10px 12px}
+.phone .top i{width:34px;height:34px;border-radius:50%;background:var(--go);display:block}
+.chat{background:#efeae2;border-radius:18px;height:460px;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:8px}
+:root[data-theme=dark] .chat{background:#111b21}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .chat{background:#111b21}}
+.msg{max-width:85%;padding:8px 10px 18px;border-radius:10px;font-size:14px;position:relative;white-space:pre-line;color:#111b21;background:#fff}
+.msg.me{align-self:flex-end;background:#d9fdd3}.msg small{position:absolute;right:8px;bottom:2px;font-size:11px;color:#667781}
+.send{display:flex;gap:8px;padding:10px 4px 4px}.send input{border-radius:99px;background:#2a3942;color:#e9edef;border:0}.send button{border-radius:99px;background:var(--go);color:#fff;border:0}
+.chips{display:flex;gap:6px;flex-wrap:wrap;padding:0 4px 6px}.chips button{min-height:34px;font-size:13px;border-radius:99px;background:#202c33;color:#e9edef;border:0;font-weight:500}
+.cfg{display:grid;gap:14px}
+.sw{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--ink)}.sw input{width:22px;min-height:22px}
+</style>
+<section id="v-whatsapp" hidden>
+  <div class="head"><div><h1>IA no WhatsApp</h1><div class="proto">O dono recebe o aviso quando um produto chega ao mínimo que ele mesmo definiu — e pode perguntar sobre o estoque. As respostas aqui são simuladas.</div></div></div>
+  <div class="wa">
+    <div class="box cfg">
+      <h3>Configuração do aviso</h3>
+      <label>WhatsApp do dono<input id="fone" placeholder="+55 27 99999-0000"></label>
+      <label class="sw"><input type="checkbox" id="ativo"> Avisar automaticamente ao atingir o mínimo</label>
+      <label class="sw"><input type="checkbox" id="resumo"> Mandar resumo diário às 8h</label>
+      <label>Regra de aviso<select id="regra"><option value="eq">Quando a quantidade ficar igual ou abaixo do mínimo</option><option value="near">Já avisar quando faltar 20% para o mínimo</option></select></label>
+      <div class="muted">Mínimos por produto ficam na aba Estoque. Na versão real, a mensagem sai pela API oficial do WhatsApp (Meta) ou por Z-API/Evolution API.</div>
+      <h3 style="margin-top:8px">Produtos que vão disparar aviso</h3>
+      <div id="waList"></div>
+    </div>
+    <div class="phone">
+      <div class="top"><i></i><div><b>Estoque Fácil · IA</b><div style="font-size:12px;opacity:.7">assistente da sua loja</div></div></div>
+      <div class="chat" id="chat"></div>
+      <div class="chips"><button data-q="O que está acabando?">O que está acabando?</button><button data-q="Quanto tem de café?">Quanto tem de café?</button><button data-q="Vendas de hoje">Vendas de hoje</button><button data-q="Gerar pedido de reposição">Pedido de reposição</button></div>
+      <form class="send" id="fW"><input id="wIn" placeholder="Pergunte como o dono da loja" aria-label="Mensagem"><button aria-label="Enviar">➤</button></form>
+    </div>
+  </div>
+</section>
+
+<style>
+.ints{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.int{border:1px solid var(--line);border-radius:14px;padding:18px;display:grid;gap:8px;background:var(--card)}
+pre{background:var(--mist);border-radius:10px;padding:12px;font-size:13px;overflow-x:auto;margin:0}
+</style>
+<section id="v-integracoes" hidden>
+  <div class="head"><div><h1>Integrações</h1><div class="proto">Como a loja conversa com a plataforma na versão real.</div></div></div>
+  <div class="ints">
+    <div class="int"><h3>Plataforma de vendas</h3><div class="muted">Nuvemshop, Shopify, Tray, WooCommerce ou PDV mandam cada venda para um webhook. A plataforma grava a venda e baixa o estoque.</div><pre>POST /functions/v1/webhook-venda
+{ "origem": "nuvemshop",
+  "pedido_id": "10293",
+  "itens": [{ "sku": "CAF-500", "qtd": 2,
+              "preco": 18.9 }] }</pre></div>
+    <div class="int"><h3>NF-e de entrada</h3><div class="muted">Upload do XML (lido no próprio app). Depois: importar pela chave de acesso / manifestação do destinatário via API de NF-e (Focus NFe, NFE.io).</div></div>
+    <div class="int"><h3>WhatsApp</h3><div class="muted">Um gatilho no banco detecta qtd ≤ mínimo e chama a função que envia a mensagem. Perguntas do dono chegam por webhook e são respondidas pela IA com os dados do estoque.</div></div>
+  </div>
+</section>
+</main>
+</div>
+
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const brl=n=>Number(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const now=()=>new Date().toISOString();
+const hm=d=>new Date(d).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+const dt=d=>new Date(d).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+const uid=()=>Math.random().toString(36).slice(2,9);
+const KEY='estoque-facil-v1';
+
+function seed(){
+  const P=(sku,ean,nome,qtd,min,custo,preco)=>({id:uid(),sku,ean,nome,un:'UN',qtd,min,custo,preco});
+  const prods=[P('CAF-500','7891000100103','Café torrado 500g',14,10,12.4,18.9),P('ACU-1K','7896000510012','Açúcar cristal 1kg',32,15,3.9,5.99),P('LEI-1L','7891000052204','Leite integral 1L',9,12,3.6,5.49),P('ARR-5K','7896006711117','Arroz tipo 1 5kg',21,8,19.5,27.9),P('FEI-1K','7896006744115','Feijão carioca 1kg',6,8,6.2,8.99),P('OLE-900','7891107101621','Óleo de soja 900ml',18,10,5.8,7.99),P('MAC-500','7896022204013','Macarrão espaguete 500g',27,12,3.1,4.79)];
+  const t=Date.now(),vendas=[];
+  [[0,2,'loja'],[1,3,'manual'],[3,1,'loja'],[6,2,'loja'],[2,4,'manual']].forEach(([i,q,o],k)=>{const p=prods[i];vendas.push({id:uid(),data:new Date(t-(k+1)*3.6e6*5).toISOString(),origem:o,itens:[{pid:p.id,nome:p.nome,qtd:q,preco:p.preco}],total:q*p.preco})});
+  return {prods,vendas,movs:vendas.map(v=>({data:v.data,tipo:'saida',txt:`Venda ${v.origem==='loja'?'da loja':'manual'}: ${v.itens[0].qtd}× ${v.itens[0].nome}`})),cfg:{fone:'+55 27 99999-0000',ativo:true,resumo:true,regra:'eq'},wa:[{me:false,txt:'Olá! Sou a assistente do seu estoque. Vou te avisar aqui quando algum produto chegar ao mínimo que você definiu. 📦',data:new Date(t-8.64e7).toISOString()}],alerted:{}};
+}
+let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S||!S.prods)S=seed();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const P=id=>S.prods.find(p=>p.id===id);
+const status=p=>p.qtd<=p.min?'low':p.qtd<=p.min*1.2?'near':'ok';
+const stTxt={low:'Abaixo do mínimo',near:'Perto do mínimo',ok:'OK'};
+
+function checkAlerts(){
+  if(!S.cfg.ativo)return;
+  for(const p of S.prods){
+    const hit=S.cfg.regra==='near'?p.qtd<=p.min*1.2:p.qtd<=p.min;
+    if(hit&&!S.alerted[p.id]){S.alerted[p.id]=1;S.wa.push({me:false,data:now(),txt:`⚠️ Estoque baixo\n*${p.nome}* (${p.sku}) está com ${p.qtd} un — seu mínimo é ${p.min}.\nSugestão: repor ${Math.max(p.min*2-p.qtd,1)} un. Quer que eu monte o pedido para o fornecedor?`})}
+    if(!hit)delete S.alerted[p.id];
+  }
+}
+function change(){checkAlerts();save();render()}
+
+function addMov(tipo,txt){S.movs.unshift({data:now(),tipo,txt});S.movs=S.movs.slice(0,60)}
+function sell(pid,qtd,preco,origem){
+  const p=P(pid);if(!p)return 'Produto não encontrado';
+  if(qtd>p.qtd)return `Só há ${p.qtd} un de ${p.nome} em estoque`;
+  p.qtd-=qtd;
+  S.vendas.unshift({id:uid(),data:now(),origem,itens:[{pid,nome:p.nome,qtd,preco}],total:qtd*preco});
+  addMov('saida',`Venda ${origem==='loja'?'da loja':'manual'}: ${qtd}× ${p.nome}`);change();return '';
+}
+
+/* ---- render ---- */
+function render(){
+  const low=S.prods.filter(p=>status(p)==='low');
+  $('#nLow').textContent=low.length||'';
+  const today=new Date().toDateString(),vh=S.vendas.filter(v=>new Date(v.data).toDateString()===today);
+  const val=S.prods.reduce((a,p)=>a+p.qtd*p.custo,0);
+  $('#pTitle').textContent=low.length?`${low.length} produto${low.length>1?'s':''} abaixo do mínimo`:'Estoque em dia';
+  $('#kpis').innerHTML=[[low.length?'alert':'','Abaixo do mínimo',low.length],['','Itens em estoque',S.prods.reduce((a,p)=>a+p.qtd,0)],['','Valor em estoque (custo)',brl(val)],['','Vendas hoje',brl(vh.reduce((a,v)=>a+v.total,0))]].map(([c,l,v])=>`<div class="kpi ${c}"><span class="muted">${l}</span><b>${esc(v)}</b></div>`).join('');
+  const mx=Math.max(...S.prods.map(p=>Math.max(p.qtd,p.min*2)),1);
+  $('#levels').innerHTML=[...S.prods].sort((a,b)=>a.qtd/a.min-b.qtd/b.min).map(p=>`<div class="lvl ${status(p)}"><span>${esc(p.nome)}</span><span class="q">${p.qtd} / mín ${p.min}</span><div class="bar"><i style="width:${p.qtd/mx*100}%"></i><u style="left:${p.min/mx*100}%"></u></div></div>`).join('');
+  $('#feed').innerHTML=S.movs.slice(0,8).map(m=>`<div><span>${m.tipo==='entrada'?'⬆':'⬇'} ${esc(m.txt)}</span><time>${dt(m.data)}</time></div>`).join('')||'<p class="muted">Sem movimentações.</p>';
+  // estoque
+  const q=$('#q').value.toLowerCase(),f=$('#fil').value;
+  const rows=S.prods.filter(p=>(!q||(p.nome+p.sku+p.ean).toLowerCase().includes(q))&&(!f||status(p)===f));
+  $('#tbP').innerHTML=rows.map(p=>`<tr><td>${esc(p.sku)}</td><td>${esc(p.nome)}</td><td class="n">${p.qtd}</td><td class="n"><input class="minin" type="number" min="0" value="${p.min}" data-min="${p.id}" aria-label="Mínimo de ${esc(p.nome)}"></td><td class="n">${brl(p.custo)}</td><td class="n">${brl(p.preco)}</td><td><span class="st ${status(p)}">${stTxt[status(p)]}</span></td><td class="n"><button data-ed="${p.id}">Editar</button></td></tr>`).join('')||'<tr><td colspan="8" class="muted">Nenhum produto encontrado.</td></tr>';
+  // vendas
+  const sel=$('#vP').value;
+  $('#vP').innerHTML=S.prods.map(p=>`<option value="${p.id}">${esc(p.nome)} — ${p.qtd} em estoque</option>`).join('');
+  if(sel&&P(sel))$('#vP').value=sel;
+  vInfo();
+  $('#tbV').innerHTML=S.vendas.slice(0,40).map(v=>`<tr><td>${dt(v.data)}</td><td><span class="src ${v.origem==='loja'?'i':'m'}">${v.origem==='loja'?'Loja online':'Manual'}</span></td><td>${v.itens.map(i=>`${i.qtd}× ${esc(i.nome)}`).join(', ')}</td><td class="n">${brl(v.total)}</td></tr>`).join('');
+  // whatsapp
+  $('#fone').value=S.cfg.fone;$('#ativo').checked=S.cfg.ativo;$('#resumo').checked=S.cfg.resumo;$('#regra').value=S.cfg.regra;
+  const wl=S.prods.filter(p=>status(p)!=='ok');
+  $('#waList').innerHTML=wl.map(p=>`<div class="lvl ${status(p)}"><span>${esc(p.nome)}</span><span class="q">${p.qtd} / ${p.min}</span></div>`).join('')||'<p class="muted">Nenhum produto perto do mínimo.</p>';
+  const ch=$('#chat');ch.innerHTML=S.wa.map(m=>`<div class="msg ${m.me?'me':''}">${esc(m.txt).replace(/\*(.+?)\*/g,'<b>$1</b>')}<small>${hm(m.data)}</small></div>`).join('');ch.scrollTop=ch.scrollHeight;
+}
+function vInfo(){const p=P($('#vP').value);if(!p)return;if(!$('#vPr').dataset.touched)$('#vPr').value=p.preco.toFixed(2);$('#vInfo').textContent=`Em estoque: ${p.qtd} un · mínimo ${p.min}`}
+
+/* ---- navegação ---- */
+function route(){const v=(location.hash||'#painel').slice(1);const ok=$('#v-'+v)?v:'painel';$$('main>section').forEach(s=>s.hidden=s.id!=='v-'+ok);$$('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===ok));window.scrollTo(0,0)}
+addEventListener('hashchange',route);
+
+/* ---- estoque ---- */
+$('#q').oninput=$('#fil').onchange=render;
+$('#tbP').addEventListener('change',e=>{const id=e.target.dataset.min;if(!id)return;const p=P(id);p.min=Math.max(0,parseInt(e.target.value)||0);addMov('ajuste',`Mínimo de ${p.nome} → ${p.min}`);change()});
+let editId=null;
+function openP(id){editId=id;const f=$('#fP'),p=id?P(id):{nome:'',sku:'',ean:'',qtd:0,min:5,custo:0,preco:0};$('#dlgPt').textContent=id?'Editar produto':'Novo produto';for(const k of['nome','sku','ean','qtd','min','custo','preco'])f.elements[k].value=p[k];$('#dlgP').showModal()}
+$('#addP').onclick=()=>openP(null);
+$('#tbP').addEventListener('click',e=>{const id=e.target.dataset.ed;if(id)openP(id)});
+$('#cancP').onclick=()=>$('#dlgP').close();
+$('#fP').addEventListener('submit',e=>{const f=e.target.elements,d={nome:f.nome.value.trim(),sku:f.sku.value.trim(),ean:f.ean.value.trim(),qtd:+f.qtd.value||0,min:+f.min.value||0,custo:+f.custo.value||0,preco:+f.preco.value||0};
+  if(editId){const p=P(editId),dq=d.qtd-p.qtd;Object.assign(p,d);addMov(dq>=0?'entrada':'saida',`Edição manual: ${p.nome}${dq?` (${dq>0?'+':''}${dq})`:''}`)}
+  else{S.prods.push({id:uid(),un:'UN',...d});addMov('entrada',`Cadastro manual: ${d.qtd}× ${d.nome}`)}
+  change()});
+
+/* ---- NF-e ---- */
+const demoXML=`<?xml version="1.0" encoding="UTF-8"?><nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00"><NFe><infNFe Id="NFe32261212345678000190550010000048211000048217" versao="4.00"><ide><nNF>4821</nNF><serie>1</serie><dhEmi>2026-12-05T09:12:00-03:00</dhEmi></ide><emit><CNPJ>12345678000190</CNPJ><xNome>Distribuidora Exemplo Ltda</xNome></emit>
+<det nItem="1"><prod><cProd>88120</cProd><cEAN>7891000100103</cEAN><xProd>CAFE TORRADO MOIDO 500G</xProd><uCom>UN</uCom><qCom>24.0000</qCom><vUnCom>12.4000</vUnCom></prod></det>
+<det nItem="2"><prod><cProd>77301</cProd><cEAN>7891000052204</cEAN><xProd>LEITE UHT INTEGRAL 1L</xProd><uCom>UN</uCom><qCom>36.0000</qCom><vUnCom>3.6000</vUnCom></prod></det>
+<det nItem="3"><prod><cProd>55012</cProd><cEAN>7896006744115</cEAN><xProd>FEIJAO CARIOCA T1 1KG</xProd><uCom>UN</uCom><qCom>20.0000</qCom><vUnCom>6.2000</vUnCom></prod></det>
+<det nItem="4"><prod><cProd>91004</cProd><cEAN>7891149101004</cEAN><xProd>BISCOITO CREAM CRACKER 400G</xProd><uCom>UN</uCom><qCom>30.0000</qCom><vUnCom>4.1000</vUnCom></prod></det>
+</infNFe></NFe></nfeProc>`;
+let nf=null;
+const tx=(el,t)=>el.getElementsByTagNameNS('*',t)[0]?.textContent?.trim()||'';
+function parseNF(xml){
+  const d=new DOMParser().parseFromString(xml,'text/xml');
+  if(d.getElementsByTagName('parsererror').length)throw new Error('Arquivo não é um XML válido.');
+  const dets=[...d.getElementsByTagNameNS('*','det')];if(!dets.length)throw new Error('Nenhum item (<det>) encontrado. É um XML de NF-e?');
+  const inf=d.getElementsByTagNameNS('*','infNFe')[0];
+  return{num:tx(d,'nNF'),forn:tx(d.getElementsByTagNameNS('*','emit')[0]||d,'xNome'),chave:(inf?.getAttribute('Id')||'').replace('NFe',''),emissao:tx(d,'dhEmi'),
+    itens:dets.map(x=>{const ean=tx(x,'cEAN'),cod=tx(x,'cProd');const m=S.prods.find(p=>(ean&&ean!=='SEM GTIN'&&p.ean===ean)||p.sku===cod);return{cod,ean,nome:tx(x,'xProd'),qtd:Math.round(+tx(x,'qCom')),custo:+tx(x,'vUnCom'),pid:m?.id||'',min:5}})};
+}
+function showNF(){
+  if(!nf){$('#nfOut').innerHTML='';return}
+  const opts=pid=>`<option value="">➕ Criar produto novo</option>`+S.prods.map(p=>`<option value="${p.id}" ${p.id===pid?'selected':''}>${esc(p.nome)}</option>`).join('');
+  $('#nfOut').innerHTML=`<div class="nfhead"><div>NF-e nº <b>${esc(nf.num)}</b></div><div>Fornecedor: <b>${esc(nf.forn)}</b></div><div>${nf.itens.length} itens · ${brl(nf.itens.reduce((a,i)=>a+i.qtd*i.custo,0))}</div></div>
+  <table class="stack"><thead><tr><th>Item da nota</th><th class="n">Qtd</th><th class="n">Custo</th><th>Lançar em</th><th></th></tr></thead><tbody>${nf.itens.map((i,k)=>`<tr><td>${esc(i.nome)}<div class="muted">EAN ${esc(i.ean||'—')}</div></td><td class="n"><input class="minin" type="number" min="0" value="${i.qtd}" data-nq="${k}" aria-label="Quantidade"></td><td class="n">${brl(i.custo)}</td><td><select data-np="${k}" aria-label="Produto do estoque">${opts(i.pid)}</select></td><td><span class="match ${i.pid?'ok':'new'}">${i.pid?'Encontrado':'Novo'}</span></td></tr>`).join('')}</tbody></table>
+  <div class="row"><button id="nfX">Descartar</button><button class="pri" id="nfOk">Confirmar entrada no estoque</button></div>`;
+}
+function loadNF(xml){try{nf=parseNF(xml);showNF()}catch(e){$('#nfOut').innerHTML=`<p style="color:var(--bad)">${esc(e.message)}</p>`}}
+$('#demoNF').onclick=e=>{e.preventDefault();loadNF(demoXML)};
+$('#xml').onchange=e=>{const f=e.target.files[0];if(f)f.text().then(loadNF);e.target.value=''};
+const dz=$('#drop');
+dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('over')});
+dz.addEventListener('dragleave',()=>dz.classList.remove('over'));
+dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('over');const f=e.dataTransfer.files[0];if(f)f.text().then(loadNF)});
+$('#nfOut').addEventListener('change',e=>{const t=e.target;if(t.dataset.nq)nf.itens[t.dataset.nq].qtd=Math.max(0,parseInt(t.value)||0);if(t.dataset.np!==undefined){nf.itens[t.dataset.np].pid=t.value;showNF()}});
+$('#nfOut').addEventListener('click',e=>{
+  if(e.target.id==='nfX'){nf=null;showNF()}
+  if(e.target.id==='nfOk'){
+    for(const i of nf.itens){let p=P(i.pid);
+      if(!p){p={id:uid(),sku:i.cod,ean:i.ean,nome:i.nome.charAt(0)+i.nome.slice(1).toLowerCase(),un:'UN',qtd:0,min:i.min,custo:i.custo,preco:+(i.custo*1.45).toFixed(2)};S.prods.push(p)}
+      p.qtd+=i.qtd;p.custo=i.custo;}
+    addMov('entrada',`NF-e ${nf.num} (${nf.forn}): ${nf.itens.length} itens`);
+    $('#nfOut').innerHTML=`<p class="box" style="margin-top:20px">✅ Entrada da NF-e ${esc(nf.num)} lançada: ${nf.itens.reduce((a,i)=>a+i.qtd,0)} unidades somadas ao estoque.</p>`;nf=null;change()}
+});
+
+/* ---- vendas ---- */
+$('#vP').onchange=()=>{delete $('#vPr').dataset.touched;vInfo()};
+$('#vPr').oninput=()=>$('#vPr').dataset.touched=1;
+$('#fV').addEventListener('submit',e=>{e.preventDefault();const f=e.target.elements;const err=sell(f.pid.value,+f.qtd.value||1,+f.preco.value||0,'manual');$('#vInfo').textContent=err||'Venda registrada e estoque atualizado ✓';if(!err){delete $('#vPr').dataset.touched;f.qtd.value=1}});
+$('#simV').onclick=()=>{const c=S.prods.filter(p=>p.qtd>0);if(!c.length)return;const p=c[Math.floor(Math.random()*c.length)];sell(p.id,Math.min(p.qtd,1+Math.floor(Math.random()*3)),p.preco,'loja')};
+
+/* ---- whatsapp ---- */
+['fone','ativo','resumo','regra'].forEach(k=>$('#'+k).addEventListener('change',e=>{S.cfg[k]=e.target.type==='checkbox'?e.target.checked:e.target.value;if(k==='regra')S.alerted={};change()}));
+function bot(q){
+  const t=q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const low=S.prods.filter(p=>status(p)!=='ok');
+  if(/acaba|baixo|minimo|falta/.test(t))return low.length?'Estes estão no mínimo ou perto dele:\n'+low.map(p=>`• *${p.nome}*: ${p.qtd} un (mín ${p.min})`).join('\n'):'Nada perto do mínimo agora 👍';
+  if(/vend/.test(t)){const d=new Date().toDateString(),v=S.vendas.filter(x=>new Date(x.data).toDateString()===d);return `Hoje foram ${v.length} vendas, total de ${brl(v.reduce((a,x)=>a+x.total,0))}.`}
+  if(/pedido|repo|fornecedor/.test(t))return low.length?'Rascunho do pedido de reposição:\n'+low.map(p=>`• ${Math.max(p.min*2-p.qtd,1)}× ${p.nome}`).join('\n')+'\nQuer que eu envie para o fornecedor?':'Não há itens para repor agora.';
+  const p=S.prods.find(p=>p.nome.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').split(' ').some(w=>w.length>3&&t.includes(w)));
+  if(p)return `*${p.nome}*: ${p.qtd} un em estoque (mínimo ${p.min}). Preço ${brl(p.preco)}.`;
+  return 'Posso te dizer o que está acabando, quanto tem de um produto, as vendas de hoje ou montar um pedido de reposição.';
+}
+function ask(q){if(!q.trim())return;S.wa.push({me:true,txt:q,data:now()});S.wa.push({me:false,txt:bot(q),data:now()});save();render()}
+$('#fW').addEventListener('submit',e=>{e.preventDefault();ask($('#wIn').value);$('#wIn').value=''});
+$$('.chips button').forEach(b=>b.onclick=()=>ask(b.dataset.q));
+
+$('#reset').onclick=()=>{S=seed();change()};
+checkAlerts();save();render();route();
+}
+</script>
+</body>
+</html>

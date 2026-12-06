@@ -1,0 +1,163 @@
+// @vitest-environment node
+// Testa as migrations num Postgres em memória (PGlite), simulando o que o
+// Supabase fornece (auth.uid(), papéis anon/authenticated/service_role, storage).
+// Cobre as regras de negócio 1–6 do CLAUDE.md.
+import { PGlite } from '@electric-sql/pglite'
+import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto'
+import fs from 'node:fs'
+import path from 'node:path'
+import { beforeAll, describe, expect, it } from 'vitest'
+
+const MIGRATIONS = path.resolve(import.meta.dirname, '../migrations')
+const U1 = '11111111-1111-1111-1111-111111111111'
+const U2 = '22222222-2222-2222-2222-222222222222'
+
+const SUPABASE_STUB = `
+create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
+create schema auth; create schema storage;
+create table auth.users (id uuid primary key);
+create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
+create function auth.role() returns text language sql stable as $$ select nullif(current_setting('request.jwt.claim.role', true),'') $$;
+create table storage.buckets (id text primary key, name text, public boolean);
+create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text);
+alter table storage.objects enable row level security;
+create function storage.foldername(name text) returns text[] language sql as $$
+  select (string_to_array(name,'/'))[1:array_length(string_to_array(name,'/'),1)-1] $$;
+create publication supabase_realtime;
+grant usage on schema public, auth, storage to anon, authenticated, service_role;
+grant execute on all functions in schema auth to anon, authenticated, service_role;
+alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+grant all on storage.objects to authenticated;
+`
+
+let db: PGlite
+let L1: string, L2: string, produto: string
+
+async function como<T = Record<string, unknown>>(user: string | null, role: string, sql: string, params: unknown[] = []) {
+  await db.exec(`reset role;
+    select set_config('request.jwt.claim.sub', '${user ?? ''}', false),
+           set_config('request.jwt.claim.role', '${role}', false);
+    set role ${role};`)
+  try {
+    return (await db.query<T>(sql, params)).rows
+  } finally {
+    await db.exec('reset role')
+  }
+}
+const itens = (qtd: number, id = produto) => JSON.stringify([{ produto_id: id, quantidade: qtd, preco: 18.9 }])
+const qtdAtual = async () =>
+  (await db.query<{ q: number; alertado: boolean }>('select quantidade::float q, alertado from produtos where id = $1', [produto])).rows[0]
+
+beforeAll(async () => {
+  db = new PGlite({ extensions: { pgcrypto } })
+  await db.exec(SUPABASE_STUB)
+  for (const f of fs.readdirSync(MIGRATIONS).filter((f) => f.endsWith('.sql')).sort()) {
+    await db.exec(fs.readFileSync(path.join(MIGRATIONS, f), 'utf8'))
+  }
+  await db.exec(`insert into auth.users values ('${U1}'), ('${U2}')`)
+  ;[{ id: L1 }] = await como<{ id: string }>(U1, 'authenticated', `select criar_loja('Mercadinho 1', '+5527999990000') id`)
+  ;[{ id: L2 }] = await como<{ id: string }>(U2, 'authenticated', `select criar_loja('Loja 2') id`)
+  ;[{ id: produto }] = await como<{ id: string }>(U1, 'authenticated',
+    `insert into produtos (loja_id, sku, nome, minimo, preco) values ($1, 'CAF-500', 'Café 500g', 10, 18.9) returning id`, [L1])
+  await como(U1, 'authenticated', `select movimentar_estoque($1, 14, 'entrada', 'manual')`, [produto])
+}, 60_000)
+
+describe('multi-loja e permissões (regra 6)', () => {
+  it('cada usuário vê só a própria loja', async () => {
+    expect(await como(U1, 'authenticated', 'select id from lojas')).toEqual([{ id: L1 }])
+  })
+  it('outro usuário não movimenta produto da loja 1', async () => {
+    await expect(como(U2, 'authenticated', `select movimentar_estoque($1, -1, 'ajuste', 'ajuste')`, [produto])).rejects.toThrow('Sem permissão')
+  })
+  it('anon key não executa as funções de estoque', async () => {
+    await expect(como(null, 'anon', `select movimentar_estoque($1, -14, 'ajuste', 'ajuste')`, [produto])).rejects.toThrow('permission denied')
+    await expect(como(null, 'anon', `select registrar_venda($1, 'pdv', $2::jsonb, 'x')`, [L1, itens(1)])).rejects.toThrow('permission denied')
+    await expect(como(null, 'anon', `select criar_loja('x')`)).rejects.toThrow('permission denied')
+  })
+  it('webhook (service role) não baixa produto de outra loja', async () => {
+    await expect(como(null, 'service_role', `select registrar_venda($1, 'pdv', $2::jsonb, 'p1')`, [L2, itens(1)])).rejects.toThrow('não pertence')
+  })
+  it('XML da NF-e só entra na pasta da própria loja', async () => {
+    await como(U1, 'authenticated', `insert into storage.objects (bucket_id, name) values ('nfe', $1)`, [`${L1}/chave.xml`])
+    await expect(como(U1, 'authenticated', `insert into storage.objects (bucket_id, name) values ('nfe', $1)`, [`${L2}/chave.xml`])).rejects.toThrow('row-level security')
+  })
+})
+
+describe('estoque só muda por função (regra 1)', () => {
+  it('front não grava quantidade direto', async () => {
+    await expect(como(U1, 'authenticated', `update produtos set quantidade = 99 where id = $1`, [produto])).rejects.toThrow('permission denied')
+    await expect(como(U1, 'authenticated', `insert into produtos (loja_id, sku, nome, quantidade) values ($1, 'X', 'X', 5)`, [L1])).rejects.toThrow('permission denied')
+  })
+  it('front ainda edita mínimo, preço e nome', async () => {
+    await como(U1, 'authenticated', `update produtos set minimo = 10, preco = 18.9 where id = $1`, [produto])
+  })
+})
+
+describe('vendas (regras 2 e 3)', () => {
+  it('venda acima do estoque é recusada sem deixar rastro', async () => {
+    await expect(como(U1, 'authenticated', `select registrar_venda($1, 'manual', $2::jsonb)`, [L1, itens(15)])).rejects.toThrow('produtos_quantidade_check')
+    expect((await db.query<{ n: number }>('select count(*)::int n from vendas')).rows[0].n).toBe(0)
+  })
+  it('webhook repetido não baixa de novo', async () => {
+    const [a] = await como<{ id: string }>(null, 'service_role', `select registrar_venda($1, 'nuvemshop', $2::jsonb, '10293') id`, [L1, itens(3)])
+    const [b] = await como<{ id: string }>(null, 'service_role', `select registrar_venda($1, 'nuvemshop', $2::jsonb, '10293') id`, [L1, itens(3)])
+    expect(a.id).toBe(b.id)
+    expect((await qtdAtual()).q).toBe(11)
+    const total = (await db.query<{ total: string }>('select total from vendas where id = $1', [a.id])).rows[0].total
+    expect(Number(total)).toBe(56.7)
+  })
+})
+
+describe('alerta de mínimo (regra 5)', () => {
+  it('avisa uma vez ao cruzar o mínimo e rearma após repor', async () => {
+    await como(U1, 'authenticated', `select registrar_venda($1, 'manual', $2::jsonb)`, [L1, itens(1)]) // 11 → 10
+    await como(U1, 'authenticated', `select registrar_venda($1, 'manual', $2::jsonb)`, [L1, itens(1)]) // 10 → 9
+    const alertas = (await db.query<{ texto: string }>(`select texto from whatsapp_mensagens where tipo = 'alerta'`)).rows
+    expect(alertas).toHaveLength(1)
+    expect(alertas[0].texto).toContain('está com 10 UN — seu mínimo é 10.')
+    expect(alertas[0].texto).toContain('repor 10.')
+
+    await como(U1, 'authenticated', `select movimentar_estoque($1, 20, 'entrada', 'nfe')`, [produto])
+    expect((await qtdAtual()).alertado).toBe(false)
+  })
+  it('todas as mudanças ficaram no histórico', async () => {
+    expect((await db.query<{ n: number }>('select count(*)::int n from movimentacoes')).rows[0].n).toBe(5)
+  })
+})
+
+describe('cadastro e contagem (0003)', () => {
+  it('criar_produto lança o saldo inicial como entrada manual', async () => {
+    const [{ id }] = await como<{ id: string }>(U1, 'authenticated',
+      `select criar_produto($1, 'ACU-1K', 'Açúcar 1kg', p_minimo => 15, p_preco => 5.99, p_quantidade => 32) id`, [L1])
+    const p = (await db.query<{ q: number; ean: string | null }>('select quantidade::float q, ean from produtos where id = $1', [id])).rows[0]
+    expect(p).toEqual({ q: 32, ean: null })
+    const movs = (await db.query<{ tipo: string; origem: string }>('select tipo, origem from movimentacoes where produto_id = $1', [id])).rows
+    expect(movs).toEqual([{ tipo: 'entrada', origem: 'manual' }])
+  })
+  it('SKU repetido na mesma loja é recusado e nada fica gravado', async () => {
+    await expect(como(U1, 'authenticated', `select criar_produto($1, 'ACU-1K', 'Outro', p_quantidade => 5)`, [L1])).rejects.toThrow('produtos_loja_id_sku_key')
+    expect((await db.query<{ n: number }>(`select count(*)::int n from produtos where nome = 'Outro'`)).rows[0].n).toBe(0)
+  })
+  it('outra loja não cria produto aqui', async () => {
+    await expect(como(U2, 'authenticated', `select criar_produto($1, 'X', 'X')`, [L1])).rejects.toThrow('Sem permissão')
+  })
+  it('ajustar_contagem registra só a diferença', async () => {
+    const antes = (await qtdAtual()).q
+    const [{ dif }] = await como<{ dif: string }>(U1, 'authenticated', `select ajustar_contagem($1, $2) dif`, [produto, antes - 3])
+    expect(Number(dif)).toBe(-3)
+    expect((await qtdAtual()).q).toBe(antes - 3)
+    const ultima = (await db.query<{ tipo: string; q: number }>(
+      `select tipo, quantidade::float q from movimentacoes where produto_id = $1 order by created_at desc limit 1`, [produto])).rows[0]
+    expect(ultima).toEqual({ tipo: 'ajuste', q: -3 })
+  })
+  it('ajuste sem diferença não gera movimentação', async () => {
+    const antes = (await db.query<{ n: number }>('select count(*)::int n from movimentacoes')).rows[0].n
+    await como(U1, 'authenticated', `select ajustar_contagem($1, $2)`, [produto, (await qtdAtual()).q])
+    expect((await db.query<{ n: number }>('select count(*)::int n from movimentacoes')).rows[0].n).toBe(antes)
+  })
+  it('anon não chama as funções novas', async () => {
+    await expect(como(null, 'anon', `select ajustar_contagem($1, 0)`, [produto])).rejects.toThrow('permission denied')
+    await expect(como(null, 'anon', `select criar_produto($1, 'Y', 'Y')`, [L1])).rejects.toThrow('permission denied')
+  })
+})

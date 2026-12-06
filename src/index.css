@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+/* Identidade do protótipo: etiqueta de almoxarifado.
+   Branco, tinta #0b0b10, verde sinal #00a862, névoa #eafaf2; Space Grotesk + Inter. */
+:root {
+  color-scheme: light dark;
+  --background: light-dark(#ffffff, #07130d);
+  --foreground: light-dark(#0b0b10, #e9f3ee);
+  --card: light-dark(#ffffff, #0c1c14);
+  --muted-foreground: light-dark(#5b5f6b, #9fb3a8);
+  --border: light-dark(#e3e6ea, #1d2d25);
+  --mist: light-dark(#eafaf2, #0f2a1d);
+  --go: #00a862;
+  --warn: light-dark(#c2410c, #fb923c);
+  --bad: light-dark(#d1242f, #ff6b6b);
+  /* barra lateral: tinta sobre fundo, invertida no escuro */
+  --side: light-dark(#0b0b10, #e9f3ee);
+  --side-foreground: light-dark(#ffffff, #07130d);
+}
+
+@theme inline {
+  --font-sans: Inter, system-ui, sans-serif;
+  --font-display: "Space Grotesk", Inter, sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--foreground);
+  --color-muted: var(--mist);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--border);
+  --color-ring: var(--go);
+  --color-primary: var(--go);
+  --color-primary-foreground: #ffffff;
+  --color-destructive: var(--bad);
+  --color-mist: var(--mist);
+  --color-go: var(--go);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --color-side: var(--side);
+  --color-side-foreground: var(--side-foreground);
+}
+
+@layer base {
+  * { @apply border-border; min-width: 0; }
+  body { @apply bg-background text-foreground font-sans antialiased; overflow-x: clip; }
+  h1, h2, h3 { @apply font-display; line-height: 1.1; text-wrap: balance; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* Tabela que vira lista de "etiquetas" no celular: cada <td data-l="Rótulo"> mostra o rótulo à esquerda. */
+@media (max-width: 600px) {
+  .stack thead { display: none; }
+  .stack tr { display: grid; padding-block: 10px; border-bottom: 1px solid var(--border); }
+  .stack td { display: flow-root; border: 0 !important; padding: 3px 0 3px 8em !important; text-align: start !important; }
+  .stack td::before { content: attr(data-l); float: inline-start; width: 7.5em; margin-inline-start: -8em; color: var(--muted-foreground); }
+  .stack td:empty { display: none; }
+}

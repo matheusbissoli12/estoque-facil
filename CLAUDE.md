@@ -1,0 +1,116 @@
+# Estoque Fácil — guia do projeto para o Claude Code
+
+SaaS de controle de estoque para pequenas lojas. O lojista dá entrada nos produtos pelo XML da NF-e do fornecedor (ou à mão), as vendas chegam da plataforma da loja (ou são lançadas à mão) e baixam o estoque na hora, e uma IA no WhatsApp avisa o dono quando um produto chega ao mínimo que ele definiu — além de responder perguntas sobre o estoque.
+
+`docs/prototipo.html` é a referência de telas, fluxo e identidade visual (abra no navegador). O banco está em `supabase/migrations/` (`0001_schema.sql` = schema original; `0002_seguranca.sql` = endurecimento; `0003_produto.sql` = `criar_produto` e `ajustar_contagem`).
+
+## Estado atual
+
+- [x] 1. Migration do schema + auth + onboarding (`criar_loja`)
+- [x] 2. Estoque (CRUD, mínimo editável) e Painel
+- [ ] 3. Parser de NF-e com testes + tela de entrada
+- [ ] 4. Vendas manuais + histórico
+- [ ] 5. `webhook-venda` + adaptador Nuvemshop + tela Integrações
+- [ ] 6. `whatsapp-enviar` + gatilho + template; depois `whatsapp-webhook` com IA; depois resumo diário
+
+As telas dos passos 3–6 existem como página provisória (`src/pages/EmBreve.tsx`), já com rota e item na barra lateral.
+
+## Stack
+
+- Front: React 19 + Vite + TypeScript + Tailwind v4 + componentes no estilo shadcn/ui (`src/components/ui`, `components.json` pronto para `npx shadcn add`), React Router, TanStack Query, react-hook-form + zod.
+- Back: Supabase — Postgres, Auth, Storage, Realtime, Edge Functions (Deno), pg_cron + pg_net. A CLI do Supabase está nas devDependencies (`npx supabase ...`); `supabase start` precisa do Docker.
+- WhatsApp: WhatsApp Cloud API (Meta). Deixar a camada de envio atrás de uma interface (`WhatsAppProvider`) para poder trocar por Z-API ou Evolution API.
+- IA: Claude API (`claude-sonnet-5-5`, ou `claude-haiku-5-5` para custo baixo) com tool use.
+- Idioma da interface: pt-BR. Moeda: `brl()` em `src/lib/format.ts`. Fuso: America/Sao_Paulo (`dataHora()`).
+
+## Identidade visual (do protótipo)
+
+Ferramenta de trabalho de lojista, direta e calma. Etiqueta de prateleira de almoxarifado: cada produto com barra de nível e traço do mínimo. Cores em `src/index.css` (tokens `go` #00a862, `mist`, `warn`, `bad`, `side`), Space Grotesk nos títulos (`font-display`) e Inter no texto. Claro/escuro automático via `light-dark()`. Barra lateral escura; no celular (≤ 860px) vira linha rolável no topo. Alvos de toque com no mínimo 44px.
+
+## Estrutura de pastas
+
+```
+docs/prototipo.html
+src/
+  pages/        Painel, Estoque, EntradaNFe, Vendas, WhatsApp, Integracoes, Login, Onboarding
+  components/   ui/ (shadcn), AppLayout, Marca, NivelEstoque, ProdutoDialog, NFePreview, ChatWhatsApp
+  lib/          supabase.ts, nfe-parser.ts, format.ts, estoque.ts (situação, escala, busca), utils.ts
+  hooks/        useAuth, useLoja, useLojaAtual, useProdutos (+ useRealtimeLoja), useMovimentacoes, useVendas, useMensagens
+supabase/
+  config.jsonc
+  migrations/   0001_schema.sql, 0002_seguranca.sql
+  tests/        regras-db.test.ts (migrations rodando em PGlite)
+  functions/    webhook-venda/, whatsapp-enviar/, whatsapp-webhook/, resumo-diario/
+    _shared/    supabase-admin.ts, whatsapp.ts, ia.ts
+```
+
+## Regras de negócio (não quebrar)
+
+1. **Estoque só muda por função do banco.** Entradas, saídas e ajustes passam por `movimentar_estoque(produto, qtd, tipo, origem, ref)`; vendas por `registrar_venda(loja, origem, itens, pedido_externo, data)`. O front nunca faz `update` em `produtos.quantidade` — e agora nem consegue: o `0002` tira de `authenticated` o direito de gravar `quantidade` e `alertado`. Cadastro manual usa `criar_produto(...)` (produto + saldo inicial como 'entrada'/'manual' na mesma transação); quem cria produto por outro caminho (NF-e) insere com quantidade 0 e lança a entrada. Correção de contagem usa `ajustar_contagem(produto, qtd_contada)`, que calcula a diferença no banco com a linha travada — nunca calcular a diferença no front. Produtos não são apagados (têm histórico): `ativo = false`.
+2. **Sem estoque negativo.** O `check (quantidade >= 0)` barra a venda; o front mostra "Só há X un de [produto] em estoque".
+3. **Webhook idempotente.** `vendas` tem `unique (loja_id, origem, pedido_externo)`; reenvio do mesmo pedido não baixa de novo.
+4. **NF-e não duplica.** `unique (loja_id, chave_acesso)`.
+5. **Alerta uma vez por cruzamento.** O gatilho `trg_alerta_minimo` cria a mensagem pendente e marca `produtos.alertado`; só rearma quando a quantidade volta acima do limite. Regra `near` avisa em `minimo × 1,2`. O gatilho só roda em `update` — produto recém-criado com 0 não gera alerta até a primeira movimentação.
+6. **Multi-loja com RLS.** Toda tabela tem `loja_id`; acesso via `is_membro(loja_id)`. Edge Functions usam service role e validam a loja manualmente.
+
+### O que o `0002_seguranca.sql` corrige no schema original
+
+- Funções `security definer` em `public` vêm com `EXECUTE` para `anon` no Supabase, e o `0001` só checava `is_membro()` quando `auth.uid()` não era nulo — quem tivesse só a anon key podia mexer no estoque de qualquer loja. Agora só `authenticated` e `service_role` executam `movimentar_estoque` / `registrar_venda`, e `criar_loja` exige login.
+- `registrar_venda` confere se cada produto é da loja informada (importante no webhook, que roda como service role) e recusa venda sem itens.
+- `movimentacoes`, `vendas`, `venda_itens`, `whatsapp_mensagens`: só leitura para o front.
+- Texto do alerta: `to_char(x,'FM999999990.###')` imprimia "10###"; trocado por `fmt_qtd()`.
+- Realtime ligado em `produtos` e `vendas`; bucket privado `nfe` com policies por pasta `{loja_id}/`.
+
+Qualquer mudança no banco vira uma migration nova (`0004_...sql` em diante) e ganha teste em `supabase/tests/regras-db.test.ts`.
+
+## Fluxos
+
+### Entrada por NF-e (`src/lib/nfe-parser.ts`)
+
+- Ler o XML com `DOMParser` e `getElementsByTagNameNS('*', tag)` (namespace `http://www.portalfiscal.inf.br/nfe`). Aceitar tanto `nfeProc` quanto `NFe` solto.
+- Campos: `infNFe@Id` (chave, tirar "NFe"), `ide/nNF`, `ide/serie`, `ide/dhEmi`, `emit/CNPJ`, `emit/xNome`, `total/ICMSTot/vNF`, e por `det`: `prod/cProd`, `cEAN`, `xProd`, `uCom`, `qCom`, `vUnCom`.
+- Casamento: de-para do fornecedor (CNPJ + cProd) → EAN (ignorar "SEM GTIN") → SKU = cProd → "criar novo".
+- Confirmar: upload do XML no bucket `nfe` (`{loja_id}/{chave}.xml`), insert em `notas_fiscais` e `nf_itens`, cria produtos novos (com quantidade 0), salva de-para, `movimentar_estoque(..., 'entrada', 'nfe', nota_id)` por item, atualiza custo.
+- Escrever testes do parser (Vitest) com 2–3 XMLs de exemplo, incluindo item "SEM GTIN" e unidade diferente (CX com 12).
+- Fase 2: importar pela chave de acesso / manifestação do destinatário via API (Focus NFe ou NFE.io), sem o lojista baixar o XML.
+
+### Vendas
+
+- Manual: `supabase.rpc('registrar_venda', { p_loja, p_origem: 'manual', p_itens })`.
+- Integração: Edge Function `webhook-venda` (POST, `verify_jwt = false`):
+  - Header `x-webhook-secret` comparado com `integracoes.webhook_secret` da loja.
+  - Corpo normalizado: `{ loja_id, origem, pedido_id, data, status, itens: [{ sku, quantidade, preco }] }`.
+  - Adaptadores por plataforma (`adapters/nuvemshop.ts`, `shopify.ts`, …) convertem o payload nativo nesse formato. Começar pela Nuvemshop e um formato genérico para PDV.
+  - SKU desconhecido → responder 422 e registrar em log; não falhar o pedido inteiro em silêncio.
+  - `status = cancelado` → devolver estoque com `movimentar_estoque(..., 'ajuste', 'ajuste', venda_id)` e marcar a venda como cancelada.
+- Realtime em `produtos` e `vendas` para o painel atualizar sozinho.
+
+### IA no WhatsApp
+
+- Envio de alertas: `whatsapp-enviar` lê `whatsapp_mensagens where status = 'pendente'`, envia e marca `enviada`/`erro`. Agendar com pg_cron a cada minuto (`net.http_post` para a função). Fora da janela de 24h, a Cloud API exige template aprovado — criar o template `alerta_estoque_baixo` com variáveis (produto, quantidade, mínimo, sugestão).
+- Conversa: `whatsapp-webhook` (GET para verificação do Meta com `hub.verify_token`; POST para mensagens). Identifica a loja por `lojas.whatsapp_dono` = número do remetente; ignora números desconhecidos.
+- Ferramentas da IA (tool use), todas filtradas pela loja:
+  - `consultar_produto(busca)` — busca por nome/SKU/EAN, retorna quantidade, mínimo, preço.
+  - `produtos_criticos()` — abaixo ou perto do mínimo.
+  - `vendas_periodo(inicio, fim)` — total, nº de vendas, mais vendidos.
+  - `pedido_reposicao()` — sugestão = `max(minimo × 2 − quantidade, 1)` por item crítico.
+  - `ajustar_minimo(produto, novo_minimo)` — pedir confirmação ("sim") antes de gravar.
+- Prompt de sistema: assistente da loja, respostas curtas em pt-BR, estilo WhatsApp, usar `*negrito*`, nunca inventar números — sempre usar as ferramentas.
+- Resumo diário: `resumo-diario` via pg_cron às 11:00 UTC (8h de Brasília) para lojas com `resumo_diario = true`: vendas de ontem + itens críticos.
+
+## Secrets (Supabase → Edge Functions)
+
+`ANTHROPIC_API_KEY`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `WHATSAPP_VERIFY_TOKEN`. Nunca no front nem no repositório. O front só usa `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (`.env.local`, ver `.env.example`).
+
+## Comandos
+
+```
+npm run dev              # front (http://localhost:5173)
+npm run test             # vitest: format + regras do banco (PGlite, não precisa de Docker)
+npm run typecheck        # tsc
+npm run db:start         # supabase start (Docker)
+npm run db:reset         # recria o banco local com as migrations
+npm run db:types         # gera src/lib/database.types.ts a partir do banco local
+npm run functions:serve  # supabase functions serve
+npx supabase functions deploy webhook-venda --no-verify-jwt
+```

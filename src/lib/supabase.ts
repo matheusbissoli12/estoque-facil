@@ -1,0 +1,26 @@
+import { createClient } from '@supabase/supabase-js'
+
+const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
+const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
+
+/** false quando o .env.local ainda não foi preenchido — o App mostra instruções. */
+export const supabaseConfigurado = Boolean(url && anonKey)
+
+// Tipos do banco: rode `npm run db:types` (com `supabase start` no ar) e passe
+// `Database` como genérico aqui: createClient<Database>(...)
+export const supabase = createClient(url ?? 'http://localhost:54321', anonKey ?? 'sem-chave', {
+  auth: { persistSession: true, autoRefreshToken: true },
+})
+
+/** Mensagem legível para erros do Postgres/PostgREST mostrados ao lojista. */
+export function mensagemDeErro(e: unknown): string {
+  const msg = (e as { message?: string })?.message ?? String(e)
+  if (msg.includes('Invalid login credentials')) return 'E-mail ou senha incorretos.'
+  if (msg.includes('User already registered')) return 'Já existe uma conta com este e-mail. Entre com sua senha.'
+  if (msg.includes('Password should be at least')) return 'A senha precisa ter pelo menos 6 caracteres.'
+  if (msg.includes('Email not confirmed')) return 'Confirme seu e-mail pelo link que enviamos antes de entrar.'
+  if (msg.includes('produtos_loja_id_sku_key')) return 'Já existe um produto com este SKU na loja.'
+  if (msg.includes('produtos_quantidade_check')) return 'O estoque não pode ficar negativo.'
+  if (msg.includes('Failed to fetch')) return 'Sem conexão com o servidor. Verifique sua internet.'
+  return msg
+}
