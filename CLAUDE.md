@@ -2,7 +2,7 @@
 
 SaaS de controle de estoque para pequenas lojas. O lojista dá entrada nos produtos pelo XML da NF-e do fornecedor (ou à mão), as vendas chegam da plataforma da loja (ou são lançadas à mão) e baixam o estoque na hora, e uma IA no WhatsApp avisa o dono quando um produto chega ao mínimo que ele definiu — além de responder perguntas sobre o estoque.
 
-`docs/prototipo.html` é a referência de telas, fluxo e identidade visual (abra no navegador). O banco está em `supabase/migrations/` (`0001_schema.sql` = schema original; `0002_seguranca.sql` = endurecimento; `0003_produto.sql` = `criar_produto` e `ajustar_contagem`; `0004_lancar_nfe.sql` = `lancar_nfe` + fator no de-para; `0005_vendas.sql` = mensagem de estoque insuficiente + `cancelar_venda`; `0006_integracoes.sql` = credenciais só do servidor + `webhook_logs`).
+`docs/prototipo.html` é a referência de telas, fluxo e identidade visual (abra no navegador). O banco está em `supabase/migrations/` (`0001_schema.sql` = schema original; `0002_seguranca.sql` = endurecimento; `0003_produto.sql` = `criar_produto` e `ajustar_contagem`; `0004_lancar_nfe.sql` = `lancar_nfe` + fator no de-para; `0005_vendas.sql` = mensagem de estoque insuficiente + `cancelar_venda`; `0006_integracoes.sql` = credenciais só do servidor + `webhook_logs`; `0007_whatsapp.sql` = fila de envio, template do alerta, consultas da IA).
 
 ## Estado atual
 
@@ -11,9 +11,9 @@ SaaS de controle de estoque para pequenas lojas. O lojista dá entrada nos produ
 - [x] 3. Parser de NF-e com testes + tela de entrada
 - [x] 4. Vendas manuais + histórico
 - [x] 5. `webhook-venda` + adaptador Nuvemshop + tela Integrações
-- [ ] 6. `whatsapp-enviar` + gatilho + template; depois `whatsapp-webhook` com IA; depois resumo diário
+- [x] 6. `whatsapp-enviar` + gatilho + template; depois `whatsapp-webhook` com IA; depois resumo diário
 
-A tela do passo 6 existe como página provisória (`src/pages/EmBreve.tsx`), já com rota e item na barra lateral.
+Todas as telas do protótipo existem. `src/pages/EmBreve.tsx` ficou sem uso (pode ser apagado).
 
 ## Stack
 
@@ -36,14 +36,17 @@ src/
   components/   ui/ (shadcn), AppLayout, Marca, NivelEstoque, ProdutoDialog, NFePreview, ChatWhatsApp
   lib/          supabase.ts, nfe-parser.ts, nfe-casamento.ts, vendas.ts (carrinho), format.ts, estoque.ts (situação, escala, busca), utils.ts
     __fixtures__/ XMLs de NF-e de exemplo (importados nos testes com ?raw)
-  hooks/        useAuth, useLoja, useLojaAtual, useProdutos (+ useRealtimeLoja), useMovimentacoes, useVendas, useNFe, useIntegracoes, useMensagens
+  hooks/        useAuth, useLoja, useLojaAtual, useProdutos (+ useRealtimeLoja), useMovimentacoes, useVendas, useNFe, useIntegracoes, useWhatsApp
 supabase/
   config.jsonc
-  migrations/   0001_schema.sql … 0006_integracoes.sql
-  tests/        regras-db.test.ts (migrations rodando em PGlite), webhook-venda.test.ts (núcleo + adaptadores)
+  migrations/   0001_schema.sql … 0007_whatsapp.sql
+  agendamentos.sql  pg_cron (rodar uma vez no SQL Editor; não é migration)
+  tests/        regras-db.test.ts (migrations rodando em PGlite), webhook-venda.test.ts, whatsapp.test.ts, assistente.test.ts
   functions/    webhook-venda/ (index.ts, nucleo.ts, tipos.ts, adapters/generico.ts, adapters/nuvemshop.ts),
-                nuvemshop-conectar/, nuvemshop-callback/, whatsapp-enviar/, whatsapp-webhook/, resumo-diario/
-    _shared/    supabase-admin.ts, http.ts, banco.ts, nuvemshop.ts, whatsapp.ts, ia.ts
+                nuvemshop-conectar/, nuvemshop-callback/,
+                whatsapp-enviar/ (index.ts, fila.ts), whatsapp-webhook/ (index.ts, conversa.ts, assistente.ts, ferramentas.ts),
+                resumo-diario/ (index.ts, resumo.ts), deno.json
+    _shared/    supabase-admin.ts, http.ts, cron.ts, banco.ts, nuvemshop.ts, whatsapp.ts (WhatsAppProvider)
 ```
 
 ## Regras de negócio (não quebrar)
@@ -63,7 +66,7 @@ supabase/
 - Texto do alerta: `to_char(x,'FM999999990.###')` imprimia "10###"; trocado por `fmt_qtd()`.
 - Realtime ligado em `produtos` e `vendas`; bucket privado `nfe` com policies por pasta `{loja_id}/`.
 
-Qualquer mudança no banco vira uma migration nova (`0007_...sql` em diante) e ganha teste em `supabase/tests/regras-db.test.ts`.
+Qualquer mudança no banco vira uma migration nova (`0008_...sql` em diante) e ganha teste em `supabase/tests/regras-db.test.ts`.
 
 ## Fluxos
 
@@ -94,20 +97,24 @@ Qualquer mudança no banco vira uma migration nova (`0007_...sql` em diante) e g
 
 ### IA no WhatsApp
 
-- Envio de alertas: `whatsapp-enviar` lê `whatsapp_mensagens where status = 'pendente'`, envia e marca `enviada`/`erro`. Agendar com pg_cron a cada minuto (`net.http_post` para a função). Fora da janela de 24h, a Cloud API exige template aprovado — criar o template `alerta_estoque_baixo` com variáveis (produto, quantidade, mínimo, sugestão).
-- Conversa: `whatsapp-webhook` (GET para verificação do Meta com `hub.verify_token`; POST para mensagens). Identifica a loja por `lojas.whatsapp_dono` = número do remetente; ignora números desconhecidos.
-- Ferramentas da IA (tool use), todas filtradas pela loja:
-  - `consultar_produto(busca)` — busca por nome/SKU/EAN, retorna quantidade, mínimo, preço.
-  - `produtos_criticos()` — abaixo ou perto do mínimo.
-  - `vendas_periodo(inicio, fim)` — total, nº de vendas, mais vendidos.
-  - `pedido_reposicao()` — sugestão = `max(minimo × 2 − quantidade, 1)` por item crítico.
-  - `ajustar_minimo(produto, novo_minimo)` — pedir confirmação ("sim") antes de gravar.
-- Prompt de sistema: assistente da loja, respostas curtas em pt-BR, estilo WhatsApp, usar `*negrito*`, nunca inventar números — sempre usar as ferramentas.
-- Resumo diário: `resumo-diario` via pg_cron às 11:00 UTC (8h de Brasília) para lojas com `resumo_diario = true`: vendas de ontem + itens críticos.
+Arquivos com lógica pura (`fila.ts`, `conversa.ts`, `assistente.ts`, `ferramentas.ts`, `resumo.ts`, `_shared/whatsapp.ts`) não importam nada do Deno e são testados no Vitest com fakes (inclusive o modelo); os `index.ts` só ligam banco, provider e Claude.
+
+- **Envio (`whatsapp-enviar`)** — pg_cron a cada minuto (`supabase/agendamentos.sql`, autenticação `Authorization: Bearer CRON_SECRET`). `pegar_mensagens_pendentes()` marca como `enviando` com `for update skip locked` (duas execuções não mandam em dobro; presas há 10 min voltam). Dentro da janela de 24h (última mensagem recebida do dono) manda o texto completo; fora, o template com `parametros`; se o texto voltar com 131047, cai no template na hora. Erro transitório volta para a fila até 3 tentativas.
+- **Templates a criar no WhatsApp Manager (pt_BR, categoria Utilidade):**
+  - `alerta_estoque_baixo` — 4 variáveis: produto, quantidade com unidade, mínimo, sugestão. Ex.: "⚠️ Estoque baixo: *{{1}}* está com {{2}} — seu mínimo é {{3}}. Sugestão: repor {{4}}."
+  - `resumo_diario_estoque` — 4 variáveis: dia, total vendido, nº de vendas, itens críticos. Ex.: "Bom dia! Resumo de {{1}}: {{2}} em {{3}} vendas. No mínimo ou perto dele: {{4}}."
+  - Variáveis não podem ter quebra de linha (`paraTemplate` limpa).
+- **Gatilho** — `trg_alerta_minimo` (0007) grava o texto completo e também `template = 'alerta_estoque_baixo'` + `parametros`.
+- **Conversa (`whatsapp-webhook`)** — GET de verificação (`hub.verify_token`); POST conferido por `X-Hub-Signature-256` (HMAC com `WHATSAPP_APP_SECRET`), responde 200 na hora e processa com `EdgeRuntime.waitUntil`. A loja é achada por `lojas.whatsapp_dono` com e sem o 9 extra (celulares antigos chegam como 55DD8 dígitos); número desconhecido é ignorado sem resposta; `wa_id` único evita responder duas vezes ao reenvio da Meta. `whatsapp_dono` é único entre lojas.
+- **IA** — `claude-sonnet-5-5` por padrão (`IA_MODELO` troca, ex.: `claude-haiku-5-5`), `client.beta.messages.create` com `output_config.effort = "low"`, cache automático e, no Sonnet 5.5, fallback do servidor para recusas (`server-side-fallback-2026-07-01` + `fallbacks: "default"`; o Haiku 5.5 não tem). Laço manual de tool use (até 6 rodadas), resultados de todas as ferramentas numa mensagem só, erro de ferramenta volta com `is_error`. Histórico: últimas 12 mensagens das 24h. A data de hoje vai junto da pergunta (não no system, para não quebrar o cache).
+- **Ferramentas** (loja fixada pelo código, nunca pelo input do modelo): `consultar_produto` (→ `buscar_produtos`, sem acento, por palavra/SKU/EAN), `produtos_criticos`, `vendas_periodo` (datas AAAA-MM-DD, dia inteiro em Brasília → `resumo_vendas`), `pedido_reposicao` (`max(minimo × 2 − quantidade, 1)`), `ajustar_minimo`.
+- **Confirmação** — `ajustar_minimo` só grava a intenção em `whatsapp_acoes_pendentes`. Quem executa é `conversa.ts` quando a próxima mensagem do dono é "sim" (vale 15 min); "não" cancela; qualquer outra mensagem descarta. A confirmação não depende de o modelo seguir instruções.
+- **Resumo diário (`resumo-diario`)** — pg_cron às 11:00 UTC; para lojas com `resumo_diario` e número: vendas de ontem (Brasília) + críticos, enfileirado como `tipo = 'resumo'` (não duplica no mesmo dia); o `whatsapp-enviar` manda.
+- **Trocar de provedor** — implementar `WhatsAppProvider` (Z-API, Evolution API) em `_shared/whatsapp.ts` e escolher por `WHATSAPP_PROVIDER`; o webhook de entrada de cada provedor tem formato próprio (`textosRecebidos`).
 
 ## Secrets (Supabase → Edge Functions)
 
-`ANTHROPIC_API_KEY`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `WHATSAPP_VERIFY_TOKEN`, `NUVEMSHOP_APP_ID`, `NUVEMSHOP_CLIENT_SECRET`, `APP_URL` (endereço do front, para o callback voltar). Nunca no front nem no repositório. O front só usa `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (`.env.local`, ver `.env.example`).
+`ANTHROPIC_API_KEY`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET` (assinatura do webhook), `CRON_SECRET` (o mesmo valor guardado no Vault em `agendamentos.sql`), `NUVEMSHOP_APP_ID`, `NUVEMSHOP_CLIENT_SECRET`, `APP_URL` (endereço do front, para o callback voltar). Opcionais: `IA_MODELO`, `WHATSAPP_API_VERSION` (padrão `v23.0`), `WHATSAPP_PROVIDER` (padrão `cloud`). Nunca no front nem no repositório. O front pode exibir `VITE_WHATSAPP_NUMERO` (número público da loja no WhatsApp). O front só usa `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (`.env.local`, ver `.env.example`).
 
 ## Comandos
 
@@ -122,5 +129,8 @@ npm run functions:serve  # supabase functions serve
 npx supabase functions deploy webhook-venda --no-verify-jwt
 npx supabase functions deploy nuvemshop-callback --no-verify-jwt
 npx supabase functions deploy nuvemshop-conectar
-npx deno@2 check supabase/functions/*/index.ts   # tipos das Edge Functions
+npx supabase functions deploy whatsapp-webhook --no-verify-jwt
+npx supabase functions deploy whatsapp-enviar --no-verify-jwt
+npx supabase functions deploy resumo-diario --no-verify-jwt
+npx deno@2 check --config supabase/functions/deno.json supabase/functions/*/index.ts   # tipos das Edge Functions
 ```

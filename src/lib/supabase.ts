@@ -19,6 +19,7 @@ export function mensagemDeErro(e: unknown): string {
   if (msg.includes('User already registered')) return 'Já existe uma conta com este e-mail. Entre com sua senha.'
   if (msg.includes('Password should be at least')) return 'A senha precisa ter pelo menos 6 caracteres.'
   if (msg.includes('Email not confirmed')) return 'Confirme seu e-mail pelo link que enviamos antes de entrar.'
+  if (msg.includes('lojas_whatsapp_dono_unico')) return 'Este WhatsApp já está ligado a outra loja.'
   if (msg.includes('produtos_loja_id_sku_key')) return 'Já existe um produto com este SKU na loja.'
   if (msg.includes('produtos_quantidade_check')) return 'O estoque não pode ficar negativo.'
   // Mensagens do banco já escritas para o lojista ("Só há 3 un de Café em estoque", "Esta NF-e já foi lançada...")

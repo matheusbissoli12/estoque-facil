@@ -115,7 +115,7 @@ describe('alerta de mínimo (regra 5)', () => {
     await como(U1, 'authenticated', `select registrar_venda($1, 'manual', $2::jsonb)`, [L1, itens(1)]) // 10 → 9
     const alertas = (await db.query<{ texto: string }>(`select texto from whatsapp_mensagens where tipo = 'alerta'`)).rows
     expect(alertas).toHaveLength(1)
-    expect(alertas[0].texto).toContain('está com 10 UN — seu mínimo é 10.')
+    expect(alertas[0].texto).toContain('está com 10 un — seu mínimo é 10.')
     expect(alertas[0].texto).toContain('repor 10.')
 
     await como(U1, 'authenticated', `select movimentar_estoque($1, 20, 'entrada', 'nfe')`, [produto])
@@ -291,5 +291,58 @@ describe('integrações (0006)', () => {
     expect(await como(U1, 'authenticated', `select mensagem from webhook_logs`)).toEqual([{ mensagem: 'SKU X não existe' }])
     expect(await como(U2, 'authenticated', `select mensagem from webhook_logs`)).toEqual([])
     await expect(como(U1, 'authenticated', `insert into webhook_logs (loja_id, plataforma, resultado) values ($1, 'pdv', 'erro')`, [L1])).rejects.toThrow('permission denied')
+  })
+})
+
+describe('WhatsApp (0007)', () => {
+  it('alerta guarda template e variáveis para fora da janela de 24h', async () => {
+    const [{ id }] = await como<{ id: string }>(U1, 'authenticated',
+      `select criar_produto($1, 'OLE-900', 'Óleo de soja 900ml', p_minimo => 10, p_preco => 7.99, p_quantidade => 12) id`, [L1])
+    await como(U1, 'authenticated', `select registrar_venda($1, 'manual', $2::jsonb)`, [L1, JSON.stringify([{ produto_id: id, quantidade: 3, preco: 7.99 }])])
+    const [m] = (await db.query<{ template: string; parametros: string[]; status: string }>(
+      `select template, parametros, status from whatsapp_mensagens where produto_id = $1`, [id])).rows
+    expect(m).toEqual({ template: 'alerta_estoque_baixo', parametros: ['Óleo de soja 900ml', '9 un', '10', '11'], status: 'pendente' })
+  })
+
+  it('o mesmo WhatsApp não pode ser dono de duas lojas', async () => {
+    await expect(como(U2, 'authenticated', `update lojas set whatsapp_dono = '+5527999990000' where id = $1`, [L2])).rejects.toThrow('lojas_whatsapp_dono_unico')
+  })
+
+  it('fila: pega pendentes uma vez só e só o servidor chama', async () => {
+    const pegou = await como<{ id: string; status: string; tentativas: number }>(null, 'service_role', `select id, status, tentativas from pegar_mensagens_pendentes(50)`)
+    expect(pegou.length).toBeGreaterThan(0)
+    expect(pegou.every((m) => m.status === 'enviando' && m.tentativas === 1)).toBe(true)
+    expect(await como(null, 'service_role', `select id from pegar_mensagens_pendentes(50)`)).toEqual([])
+    await expect(como(U1, 'authenticated', `select * from pegar_mensagens_pendentes(1)`)).rejects.toThrow('permission denied')
+  })
+
+  it('buscar_produtos: sem acento, por palavra, SKU ou EAN, só da loja', async () => {
+    const nomes = async (busca: string, user = U1, loja = L1) =>
+      (await como<{ nome: string }>(user, 'authenticated', `select nome from buscar_produtos($1, $2)`, [loja, busca])).map((r) => r.nome)
+    expect(await nomes('acucar')).toEqual(['Açúcar 1kg'])
+    expect(await nomes('oleo soja')).toEqual(['Óleo de soja 900ml'])
+    expect(await nomes('caf-500')).toEqual(['Café 500g'])
+    expect(await nomes('7894900011517')).toEqual(['Refrigerante lata 350ml'])
+    expect(await nomes('cafe', U2, L1)).toEqual([])
+  })
+
+  it('produtos_criticos traz abaixo e perto do mínimo com a sugestão', async () => {
+    const r = await como<{ nome: string; situacao: string; sugestao: string }>(null, 'service_role',
+      `select nome, situacao, sugestao from produtos_criticos($1)`, [L1])
+    expect(r.map((x) => ({ ...x, sugestao: Number(x.sugestao) }))).toContainEqual({ nome: 'Óleo de soja 900ml', situacao: 'abaixo_do_minimo', sugestao: 11 })
+  })
+
+  it('resumo_vendas soma só vendas concluídas do intervalo', async () => {
+    const [{ r }] = await como<{ r: { total: number; vendas: number; mais_vendidos: { nome: string }[] } }>(null, 'service_role',
+      `select resumo_vendas($1, now() - interval '1 day', now() + interval '1 minute') r`, [L1])
+    const [{ total, n }] = (await db.query<{ total: string; n: number }>(
+      `select sum(total) total, count(*)::int n from vendas where loja_id = $1 and status = 'concluida'`, [L1])).rows
+    expect(Number(r.total)).toBe(Number(total))
+    expect(r.vendas).toBe(n)
+    expect(r.mais_vendidos.length).toBeGreaterThan(0)
+  })
+
+  it('ações pendentes da conversa só pelo servidor', async () => {
+    await expect(como(U1, 'authenticated', `select * from whatsapp_acoes_pendentes`)).rejects.toThrow('permission denied')
   })
 })
