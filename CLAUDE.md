@@ -2,18 +2,18 @@
 
 SaaS de controle de estoque para pequenas lojas. O lojista dá entrada nos produtos pelo XML da NF-e do fornecedor (ou à mão), as vendas chegam da plataforma da loja (ou são lançadas à mão) e baixam o estoque na hora, e uma IA no WhatsApp avisa o dono quando um produto chega ao mínimo que ele definiu — além de responder perguntas sobre o estoque.
 
-`docs/prototipo.html` é a referência de telas, fluxo e identidade visual (abra no navegador). O banco está em `supabase/migrations/` (`0001_schema.sql` = schema original; `0002_seguranca.sql` = endurecimento; `0003_produto.sql` = `criar_produto` e `ajustar_contagem`).
+`docs/prototipo.html` é a referência de telas, fluxo e identidade visual (abra no navegador). O banco está em `supabase/migrations/` (`0001_schema.sql` = schema original; `0002_seguranca.sql` = endurecimento; `0003_produto.sql` = `criar_produto` e `ajustar_contagem`; `0004_lancar_nfe.sql` = `lancar_nfe` + fator no de-para).
 
 ## Estado atual
 
 - [x] 1. Migration do schema + auth + onboarding (`criar_loja`)
 - [x] 2. Estoque (CRUD, mínimo editável) e Painel
-- [ ] 3. Parser de NF-e com testes + tela de entrada
+- [x] 3. Parser de NF-e com testes + tela de entrada
 - [ ] 4. Vendas manuais + histórico
 - [ ] 5. `webhook-venda` + adaptador Nuvemshop + tela Integrações
 - [ ] 6. `whatsapp-enviar` + gatilho + template; depois `whatsapp-webhook` com IA; depois resumo diário
 
-As telas dos passos 3–6 existem como página provisória (`src/pages/EmBreve.tsx`), já com rota e item na barra lateral.
+As telas dos passos 4–6 existem como página provisória (`src/pages/EmBreve.tsx`), já com rota e item na barra lateral.
 
 ## Stack
 
@@ -34,11 +34,12 @@ docs/prototipo.html
 src/
   pages/        Painel, Estoque, EntradaNFe, Vendas, WhatsApp, Integracoes, Login, Onboarding
   components/   ui/ (shadcn), AppLayout, Marca, NivelEstoque, ProdutoDialog, NFePreview, ChatWhatsApp
-  lib/          supabase.ts, nfe-parser.ts, format.ts, estoque.ts (situação, escala, busca), utils.ts
-  hooks/        useAuth, useLoja, useLojaAtual, useProdutos (+ useRealtimeLoja), useMovimentacoes, useVendas, useMensagens
+  lib/          supabase.ts, nfe-parser.ts, nfe-casamento.ts, format.ts, estoque.ts (situação, escala, busca), utils.ts
+    __fixtures__/ XMLs de NF-e de exemplo (importados nos testes com ?raw)
+  hooks/        useAuth, useLoja, useLojaAtual, useProdutos (+ useRealtimeLoja), useMovimentacoes, useVendas, useNFe, useMensagens
 supabase/
   config.jsonc
-  migrations/   0001_schema.sql, 0002_seguranca.sql
+  migrations/   0001_schema.sql … 0004_lancar_nfe.sql
   tests/        regras-db.test.ts (migrations rodando em PGlite)
   functions/    webhook-venda/, whatsapp-enviar/, whatsapp-webhook/, resumo-diario/
     _shared/    supabase-admin.ts, whatsapp.ts, ia.ts
@@ -61,7 +62,7 @@ supabase/
 - Texto do alerta: `to_char(x,'FM999999990.###')` imprimia "10###"; trocado por `fmt_qtd()`.
 - Realtime ligado em `produtos` e `vendas`; bucket privado `nfe` com policies por pasta `{loja_id}/`.
 
-Qualquer mudança no banco vira uma migration nova (`0004_...sql` em diante) e ganha teste em `supabase/tests/regras-db.test.ts`.
+Qualquer mudança no banco vira uma migration nova (`0005_...sql` em diante) e ganha teste em `supabase/tests/regras-db.test.ts`.
 
 ## Fluxos
 
@@ -69,9 +70,11 @@ Qualquer mudança no banco vira uma migration nova (`0004_...sql` em diante) e g
 
 - Ler o XML com `DOMParser` e `getElementsByTagNameNS('*', tag)` (namespace `http://www.portalfiscal.inf.br/nfe`). Aceitar tanto `nfeProc` quanto `NFe` solto.
 - Campos: `infNFe@Id` (chave, tirar "NFe"), `ide/nNF`, `ide/serie`, `ide/dhEmi`, `emit/CNPJ`, `emit/xNome`, `total/ICMSTot/vNF`, e por `det`: `prod/cProd`, `cEAN`, `xProd`, `uCom`, `qCom`, `vUnCom`.
-- Casamento: de-para do fornecedor (CNPJ + cProd) → EAN (ignorar "SEM GTIN") → SKU = cProd → "criar novo".
-- Confirmar: upload do XML no bucket `nfe` (`{loja_id}/{chave}.xml`), insert em `notas_fiscais` e `nf_itens`, cria produtos novos (com quantidade 0), salva de-para, `movimentar_estoque(..., 'entrada', 'nfe', nota_id)` por item, atualiza custo.
-- Escrever testes do parser (Vitest) com 2–3 XMLs de exemplo, incluindo item "SEM GTIN" e unidade diferente (CX com 12).
+- Casamento (`nfe-casamento.ts`): de-para do fornecedor (CNPJ + cProd) → EAN (ignorar "SEM GTIN") → SKU = cProd → "criar novo". Produto desativado só casa pelo de-para.
+- Conversão de unidade: cada item tem um **fator** (unidades de venda por unidade da nota). Sugerido por `uTrib/qTrib` (CX com qTrib 24 para qCom 2 → 12), editável na conferência e guardado em `produto_codigos_fornecedor.fator`. Entra no estoque `qCom × fator`; custo por unidade = `vProd / (qCom × fator)`. Produto novo sem conversão herda a unidade da nota (KG, PCT); convertido, vira UN.
+- Produto novo: nome a partir do `xProd`, SKU = cProd, mínimo 5 e preço com margem de 45% sugeridos — tudo editável antes de lançar.
+- Confirmar: upload do XML no bucket `nfe` (`{loja_id}/{chave}.xml`; se falhar, lança mesmo assim e avisa) e **uma chamada** a `lancar_nfe(loja, nota, itens, xml_path)`, que numa transação grava `notas_fiscais` e `nf_itens`, cria produtos novos, salva de-para (com fator), `movimentar_estoque(..., 'entrada', 'nfe', nota_id)` por item e atualiza custo. Nota repetida é avisada já na conferência (`useNotaLancada`) e recusada pela função.
+- Testes: `nfe-parser.test.ts` (nfeProc, NFe solta, SEM GTIN, CX com 12, KG fracionado, evento, NFC-e, chave inválida), `nfe-casamento.test.ts` e `lancar_nfe` em `regras-db.test.ts`.
 - Fase 2: importar pela chave de acesso / manifestação do destinatário via API (Focus NFe ou NFE.io), sem o lojista baixar o XML.
 
 ### Vendas

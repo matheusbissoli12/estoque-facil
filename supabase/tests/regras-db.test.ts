@@ -161,3 +161,72 @@ describe('cadastro e contagem (0003)', () => {
     await expect(como(null, 'anon', `select criar_produto($1, 'Y', 'Y')`, [L1])).rejects.toThrow('permission denied')
   })
 })
+
+describe('lançamento de NF-e (regra 4 e 0004)', () => {
+  const CHAVE = '32261212345678000190550010000048211000048217'
+  const nota = (chave = CHAVE) =>
+    JSON.stringify({
+      chave, numero: '4821', serie: '1', emitida_em: '2026-12-05T09:12:00-03:00',
+      fornecedor_cnpj: '12345678000190', fornecedor_nome: 'Distribuidora Exemplo', valor_total: 381.6,
+    })
+  const lancar = (user: string, loja: string, itens: unknown[], chave = CHAVE) =>
+    como<{ id: string }>(user, 'authenticated', `select lancar_nfe($1, $2::jsonb, $3::jsonb, $4) id`,
+      [loja, nota(chave), JSON.stringify(itens), `${loja}/${chave}.xml`])
+
+  it('lança itens existentes e novos, com de-para e custo', async () => {
+    const antes = (await qtdAtual()).q
+    const [{ id }] = await lancar(U1, L1, [
+      { codigo: '88120', ean: '7891000100103', descricao: 'CAFE', quantidade: 24, custo_unitario: 12.4, fator: 1, produto_id: produto },
+      { codigo: 'REF-350', ean: '7894900011517', descricao: 'REFRI CX C/12', quantidade: 24, custo_unitario: 3.5, fator: 12,
+        produto_id: null, novo: { nome: 'Refrigerante lata 350ml', sku: 'REF-350', unidade: 'UN', preco: 5.08, minimo: 12 } },
+      { codigo: 'QJ-MUS', ean: null, descricao: 'QUEIJO MUSSARELA', quantidade: 12.5, custo_unitario: 38.9, fator: 1,
+        produto_id: null, novo: { nome: 'Queijo mussarela', sku: 'QJ-MUS', unidade: 'KG', preco: 56.4, minimo: 2 } },
+    ])
+    expect((await qtdAtual()).q).toBe(antes + 24)
+
+    const novo = (await db.query<{ q: number; custo: string; preco: string; minimo: number }>(
+      `select quantidade::float q, custo, preco, minimo::float minimo from produtos where sku = 'REF-350'`)).rows[0]
+    expect(novo).toEqual({ q: 24, custo: '3.50', preco: '5.08', minimo: 12 })
+
+    const dp = (await db.query<{ codigo: string; fator: number }>(
+      `select codigo, fator::float fator from produto_codigos_fornecedor where loja_id = $1 order by codigo`, [L1])).rows
+    expect(dp).toEqual([{ codigo: '88120', fator: 1 }, { codigo: 'QJ-MUS', fator: 1 }, { codigo: 'REF-350', fator: 12 }])
+    const queijo = (await db.query<{ unidade: string; q: number }>(`select unidade, quantidade::float q from produtos where sku = 'QJ-MUS'`)).rows[0]
+    expect(queijo).toEqual({ unidade: 'KG', q: 12.5 })
+
+    const movs = (await db.query<{ n: number }>(`select count(*)::int n from movimentacoes where referencia_id = $1 and origem = 'nfe'`, [id])).rows[0]
+    expect(movs.n).toBe(3)
+    const nf = (await db.query<{ xml_path: string }>('select xml_path from notas_fiscais where id = $1', [id])).rows[0]
+    expect(nf.xml_path).toBe(`${L1}/${CHAVE}.xml`)
+  })
+
+  it('a mesma nota não entra duas vezes', async () => {
+    const antes = (await qtdAtual()).q
+    await expect(lancar(U1, L1, [{ codigo: '88120', descricao: 'CAFE', quantidade: 24, custo_unitario: 12.4, produto_id: produto }]))
+      .rejects.toThrow('já foi lançada em')
+    expect((await qtdAtual()).q).toBe(antes)
+  })
+
+  it('falha no meio desfaz tudo (SKU de produto novo já existe)', async () => {
+    const outra = '32261212345678000190550010000048221000048220'
+    const antes = (await qtdAtual()).q
+    await expect(lancar(U1, L1, [
+      { codigo: '88120', descricao: 'CAFE', quantidade: 5, custo_unitario: 12, produto_id: produto },
+      { codigo: 'X', descricao: 'DUPLICADO', quantidade: 1, custo_unitario: 1, produto_id: null, novo: { sku: 'CAF-500' } },
+    ], outra)).rejects.toThrow('Já existe um produto com o SKU CAF-500')
+    expect((await qtdAtual()).q).toBe(antes)
+    expect((await db.query<{ n: number }>('select count(*)::int n from notas_fiscais where chave_acesso = $1', [outra])).rows[0].n).toBe(0)
+  })
+
+  it('não lança em produto de outra loja nem na loja de outro usuário', async () => {
+    const outra = '32261212345678000190550010000048231000048231'
+    await expect(lancar(U2, L2, [{ codigo: '1', descricao: 'X', quantidade: 1, custo_unitario: 1, produto_id: produto }], outra))
+      .rejects.toThrow('não pertence')
+    await expect(lancar(U2, L1, [{ codigo: '1', descricao: 'X', quantidade: 1, custo_unitario: 1, produto_id: produto }], outra))
+      .rejects.toThrow('Sem permissão')
+  })
+
+  it('anon não lança nota', async () => {
+    await expect(como(null, 'anon', `select lancar_nfe($1, $2::jsonb, '[]'::jsonb)`, [L1, nota()])).rejects.toThrow('permission denied')
+  })
+})

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00">
+  <NFe xmlns="http://www.portalfiscal.inf.br/nfe">
+    <infNFe Id="NFe32261212345678000190550010000048211000048217" versao="4.00">
+      <ide><cUF>32</cUF><mod>55</mod><serie>1</serie><nNF>4821</nNF><dhEmi>2026-12-05T09:12:00-03:00</dhEmi><tpNF>1</tpNF></ide>
+      <emit><CNPJ>12345678000190</CNPJ><xNome>Distribuidora Exemplo Ltda</xNome><xFant>Distrib Exemplo</xFant></emit>
+      <dest><CNPJ>98765432000110</CNPJ><xNome>Mercadinho Sao Jose</xNome></dest>
+      <det nItem="1">
+        <prod><cProd>88120</cProd><cEAN>7891000100103</cEAN><xProd>CAFE TORRADO MOIDO 500G</xProd><NCM>09012100</NCM><CFOP>5102</CFOP>
+          <uCom>UN</uCom><qCom>24.0000</qCom><vUnCom>12.4000000000</vUnCom><vProd>297.60</vProd>
+          <cEANTrib>7891000100103</cEANTrib><uTrib>UN</uTrib><qTrib>24.0000</qTrib><vUnTrib>12.4000000000</vUnTrib></prod>
+        <imposto/>
+      </det>
+      <det nItem="2">
+        <prod><cProd>77301</cProd><cEAN>7891000052204</cEAN><xProd>LEITE UHT INTEGRAL 1L</xProd><NCM>04012010</NCM><CFOP>5102</CFOP>
+          <uCom>UN</uCom><qCom>36.0000</qCom><vUnCom>3.6000000000</vUnCom><vProd>129.60</vProd>
+          <cEANTrib>7891000052204</cEANTrib><uTrib>UN</uTrib><qTrib>36.0000</qTrib><vUnTrib>3.6000000000</vUnTrib></prod>
+        <imposto/>
+      </det>
+      <det nItem="3">
+        <prod><cProd>PAO-QJ-01</cProd><cEAN>SEM GTIN</cEAN><xProd>PAO DE QUEIJO CONGELADO 1KG</xProd><NCM>19012000</NCM><CFOP>5102</CFOP>
+          <uCom>PCT</uCom><qCom>10.0000</qCom><vUnCom>18.9000000000</vUnCom><vProd>189.00</vProd>
+          <cEANTrib>SEM GTIN</cEANTrib><uTrib>PCT</uTrib><qTrib>10.0000</qTrib><vUnTrib>18.9000000000</vUnTrib></prod>
+        <imposto/>
+      </det>
+      <total><ICMSTot><vProd>616.20</vProd><vNF>616.20</vNF></ICMSTot></total>
+    </infNFe>
+  </NFe>
+  <protNFe versao="4.00"><infProt><chNFe>32261212345678000190550010000048211000048217</chNFe><cStat>100</cStat></infProt></protNFe>
+</nfeProc>

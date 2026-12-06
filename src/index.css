@@ -58,4 +58,7 @@
   .stack td { display: flow-root; border: 0 !important; padding: 3px 0 3px 8em !important; text-align: start !important; }
   .stack td::before { content: attr(data-l); float: inline-start; width: 7.5em; margin-inline-start: -8em; color: var(--muted-foreground); }
   .stack td:empty { display: none; }
+  /* Célula com controles largos: rótulo em cima, conteúdo na largura toda. */
+  .stack td[data-cheia] { padding-inline-start: 0 !important; }
+  .stack td[data-cheia]::before { float: none; display: block; width: auto; margin: 0 0 4px; }
 }
