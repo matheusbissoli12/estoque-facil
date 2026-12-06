@@ -157,19 +157,7 @@
 
     // Store analytical data in S3 for running ETL jobs over Iceberg Catalog
     // This feature is only available on the hosted platform.
-    // Edge Functions chamadas por plataformas externas não recebem JWT do Supabase:
-  // a autenticação é feita dentro da função (segredo da integração / HMAC da Nuvemshop).
-  "functions": {
-    "webhook-venda": { "verify_jwt": false },
-    "nuvemshop-callback": { "verify_jwt": false },
-    "nuvemshop-conectar": { "verify_jwt": true },
-    // Chamadas pelo pg_cron (Authorization: Bearer CRON_SECRET) e pela Meta (assinatura HMAC).
-    "whatsapp-enviar": { "verify_jwt": false },
-    "resumo-diario": { "verify_jwt": false },
-    "whatsapp-webhook": { "verify_jwt": false }
-  },
-
-  "analytics": {
+    "analytics": {
       "enabled": false,
       "max_namespaces": 5,
       "max_tables": 10,
@@ -475,6 +463,18 @@
     // "secrets": {
     //   "secret_key": "env(SECRET_VALUE)"
     // },
+  },
+
+  // Edge Functions chamadas por plataformas externas não recebem JWT do Supabase:
+  // a autenticação é feita dentro da função (segredo da integração / HMAC da Nuvemshop e da Meta).
+  "functions": {
+    "webhook-venda": { "verify_jwt": false },
+    "nuvemshop-callback": { "verify_jwt": false },
+    "nuvemshop-conectar": { "verify_jwt": true },
+    // Chamadas pelo pg_cron (Authorization: Bearer CRON_SECRET) e pela Meta (assinatura HMAC).
+    "whatsapp-enviar": { "verify_jwt": false },
+    "resumo-diario": { "verify_jwt": false },
+    "whatsapp-webhook": { "verify_jwt": false }
   },
 
   "analytics": {

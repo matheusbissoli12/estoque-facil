@@ -5,6 +5,9 @@
 -- =====================================================================
 
 create extension if not exists pgcrypto;
+-- No Supabase, o pgcrypto fica no schema "extensions" (gen_random_bytes, usado em
+-- integracoes.webhook_secret). Ajuste único em relação ao schema.sql original.
+set search_path = public, extensions;
 
 -- ---------- Lojas e membros ----------
 create table lojas (
