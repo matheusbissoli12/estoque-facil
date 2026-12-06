@@ -157,7 +157,15 @@
 
     // Store analytical data in S3 for running ETL jobs over Iceberg Catalog
     // This feature is only available on the hosted platform.
-    "analytics": {
+    // Edge Functions chamadas por plataformas externas não recebem JWT do Supabase:
+  // a autenticação é feita dentro da função (segredo da integração / HMAC da Nuvemshop).
+  "functions": {
+    "webhook-venda": { "verify_jwt": false },
+    "nuvemshop-callback": { "verify_jwt": false },
+    "nuvemshop-conectar": { "verify_jwt": true }
+  },
+
+  "analytics": {
       "enabled": false,
       "max_namespaces": 5,
       "max_tables": 10,

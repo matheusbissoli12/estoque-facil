@@ -2,7 +2,7 @@
 
 SaaS de controle de estoque para pequenas lojas. O lojista dá entrada nos produtos pelo XML da NF-e do fornecedor (ou à mão), as vendas chegam da plataforma da loja (ou são lançadas à mão) e baixam o estoque na hora, e uma IA no WhatsApp avisa o dono quando um produto chega ao mínimo que ele definiu — além de responder perguntas sobre o estoque.
 
-`docs/prototipo.html` é a referência de telas, fluxo e identidade visual (abra no navegador). O banco está em `supabase/migrations/` (`0001_schema.sql` = schema original; `0002_seguranca.sql` = endurecimento; `0003_produto.sql` = `criar_produto` e `ajustar_contagem`; `0004_lancar_nfe.sql` = `lancar_nfe` + fator no de-para; `0005_vendas.sql` = mensagem de estoque insuficiente + `cancelar_venda`).
+`docs/prototipo.html` é a referência de telas, fluxo e identidade visual (abra no navegador). O banco está em `supabase/migrations/` (`0001_schema.sql` = schema original; `0002_seguranca.sql` = endurecimento; `0003_produto.sql` = `criar_produto` e `ajustar_contagem`; `0004_lancar_nfe.sql` = `lancar_nfe` + fator no de-para; `0005_vendas.sql` = mensagem de estoque insuficiente + `cancelar_venda`; `0006_integracoes.sql` = credenciais só do servidor + `webhook_logs`).
 
 ## Estado atual
 
@@ -10,10 +10,10 @@ SaaS de controle de estoque para pequenas lojas. O lojista dá entrada nos produ
 - [x] 2. Estoque (CRUD, mínimo editável) e Painel
 - [x] 3. Parser de NF-e com testes + tela de entrada
 - [x] 4. Vendas manuais + histórico
-- [ ] 5. `webhook-venda` + adaptador Nuvemshop + tela Integrações
+- [x] 5. `webhook-venda` + adaptador Nuvemshop + tela Integrações
 - [ ] 6. `whatsapp-enviar` + gatilho + template; depois `whatsapp-webhook` com IA; depois resumo diário
 
-As telas dos passos 5–6 existem como página provisória (`src/pages/EmBreve.tsx`), já com rota e item na barra lateral.
+A tela do passo 6 existe como página provisória (`src/pages/EmBreve.tsx`), já com rota e item na barra lateral.
 
 ## Stack
 
@@ -36,13 +36,14 @@ src/
   components/   ui/ (shadcn), AppLayout, Marca, NivelEstoque, ProdutoDialog, NFePreview, ChatWhatsApp
   lib/          supabase.ts, nfe-parser.ts, nfe-casamento.ts, vendas.ts (carrinho), format.ts, estoque.ts (situação, escala, busca), utils.ts
     __fixtures__/ XMLs de NF-e de exemplo (importados nos testes com ?raw)
-  hooks/        useAuth, useLoja, useLojaAtual, useProdutos (+ useRealtimeLoja), useMovimentacoes, useVendas, useNFe, useMensagens
+  hooks/        useAuth, useLoja, useLojaAtual, useProdutos (+ useRealtimeLoja), useMovimentacoes, useVendas, useNFe, useIntegracoes, useMensagens
 supabase/
   config.jsonc
-  migrations/   0001_schema.sql … 0005_vendas.sql
-  tests/        regras-db.test.ts (migrations rodando em PGlite)
-  functions/    webhook-venda/, whatsapp-enviar/, whatsapp-webhook/, resumo-diario/
-    _shared/    supabase-admin.ts, whatsapp.ts, ia.ts
+  migrations/   0001_schema.sql … 0006_integracoes.sql
+  tests/        regras-db.test.ts (migrations rodando em PGlite), webhook-venda.test.ts (núcleo + adaptadores)
+  functions/    webhook-venda/ (index.ts, nucleo.ts, tipos.ts, adapters/generico.ts, adapters/nuvemshop.ts),
+                nuvemshop-conectar/, nuvemshop-callback/, whatsapp-enviar/, whatsapp-webhook/, resumo-diario/
+    _shared/    supabase-admin.ts, http.ts, banco.ts, nuvemshop.ts, whatsapp.ts, ia.ts
 ```
 
 ## Regras de negócio (não quebrar)
@@ -62,7 +63,7 @@ supabase/
 - Texto do alerta: `to_char(x,'FM999999990.###')` imprimia "10###"; trocado por `fmt_qtd()`.
 - Realtime ligado em `produtos` e `vendas`; bucket privado `nfe` com policies por pasta `{loja_id}/`.
 
-Qualquer mudança no banco vira uma migration nova (`0006_...sql` em diante) e ganha teste em `supabase/tests/regras-db.test.ts`.
+Qualquer mudança no banco vira uma migration nova (`0007_...sql` em diante) e ganha teste em `supabase/tests/regras-db.test.ts`.
 
 ## Fluxos
 
@@ -82,12 +83,13 @@ Qualquer mudança no banco vira uma migration nova (`0006_...sql` em diante) e g
 - Manual: carrinho com um ou mais produtos (mesmo produto soma; preço vem do cadastro e é editável) → `supabase.rpc('registrar_venda', { p_loja, p_origem: 'manual', p_itens })`.
 - Cancelamento: `cancelar_venda(venda)` devolve cada item com `movimentar_estoque(..., 'ajuste', 'ajuste', venda_id)` e marca `status = 'cancelada'`; chamar de novo não devolve outra vez. Na tela, só vendas manuais têm o botão (as da integração cancelam pela plataforma).
 - Histórico: hoje / 7 / 30 dias no horário de Brasília, com total, nº de vendas e ticket médio (só concluídas).
-- Integração: Edge Function `webhook-venda` (POST, `verify_jwt = false`):
-  - Header `x-webhook-secret` comparado com `integracoes.webhook_secret` da loja.
-  - Corpo normalizado: `{ loja_id, origem, pedido_id, data, status, itens: [{ sku, quantidade, preco }] }`.
-  - Adaptadores por plataforma (`adapters/nuvemshop.ts`, `shopify.ts`, …) convertem o payload nativo nesse formato. Começar pela Nuvemshop e um formato genérico para PDV.
-  - SKU desconhecido → responder 422 e registrar em log; não falhar o pedido inteiro em silêncio.
-  - `status = cancelado` → chamar `cancelar_venda(venda_id)` (já idempotente).
+- Integração: Edge Function `webhook-venda` (`verify_jwt = false`). `nucleo.ts`, `tipos.ts` e `adapters/` não importam nada do Deno — são testados no Vitest; `index.ts` e `_shared/` usam Deno (conferir com `npx deno@2 check supabase/functions/*/index.ts`).
+  - **Genérico (PDV)** — `POST /functions/v1/webhook-venda` com cabeçalho `x-webhook-secret` = `integracoes.webhook_secret` da loja (comparação em tempo constante). Corpo: `{ loja_id, origem, pedido_id, data?, status?, itens: [{ sku, quantidade, preco }] }`; status pago (padrão) / cancelado / pendente.
+  - **Nuvemshop** — `POST /functions/v1/webhook-venda/nuvemshop`. O aviso traz só `{ store_id, event, id }`, assinado com HMAC-SHA256 (hex) do corpo cru usando o client secret do app (`x-linkedstore-hmac-sha256`). A loja é achada pelo `store_id` em `integracao_credenciais` (tabela sem acesso do front); o pedido vem de `GET /orders/{id}` (API `2025-03`, `Authorization: Bearer`, User-Agent obrigatório). Avisos chegam repetidos e fora de ordem: **a decisão usa o estado atual do pedido** (`status`/`payment_status`/`cancelled_at`), não o nome do evento. Eventos assinados: `order/paid`, `order/cancelled`.
+  - Regras do núcleo (iguais para todas): pendente → ignora; cancelado → `cancelar_venda` (idempotente); pago → SKU→produto (sem diferenciar maiúscula; linhas repetidas somam) → `registrar_venda`. **SKU desconhecido → 422, nada baixa**; estoque insuficiente → 409 com a mensagem do banco; pedido já lançado → 200 "duplicada". Tudo vai para `webhook_logs` e aparece na tela Integrações. Como a Nuvemshop reenvia não-2xx por até 48h, um pedido com SKU errado entra sozinho depois que o lojista corrige o SKU.
+  - Conexão Nuvemshop (OAuth): o front chama `nuvemshop-conectar` (JWT; confere `is_membro`; grava `oauth_state` em `integracoes.config`) e vai para `https://www.nuvemshop.com.br/apps/{APP_ID}/authorize?state=…`. A Nuvemshop volta em `nuvemshop-callback` (sem JWT), que troca o `code` por token (não expira), salva em `integracao_credenciais`, assina os webhooks e redireciona para `APP_URL/integracoes?nuvemshop=conectada|erro|expirado|outra-loja`.
+  - Para ativar: criar o app no Portal de Parceiros da Nuvemshop com escopo `read_orders` e URL de redirecionamento `https://<projeto>.supabase.co/functions/v1/nuvemshop-callback`; configurar os secrets abaixo.
+  - Próximos adaptadores (Shopify, Tray, WooCommerce): um arquivo em `adapters/` que produza `PedidoNormalizado` e uma rota em `index.ts`.
 - Realtime em `produtos` e `vendas` para o painel atualizar sozinho.
 
 ### IA no WhatsApp
@@ -105,7 +107,7 @@ Qualquer mudança no banco vira uma migration nova (`0006_...sql` em diante) e g
 
 ## Secrets (Supabase → Edge Functions)
 
-`ANTHROPIC_API_KEY`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `WHATSAPP_VERIFY_TOKEN`. Nunca no front nem no repositório. O front só usa `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (`.env.local`, ver `.env.example`).
+`ANTHROPIC_API_KEY`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `WHATSAPP_VERIFY_TOKEN`, `NUVEMSHOP_APP_ID`, `NUVEMSHOP_CLIENT_SECRET`, `APP_URL` (endereço do front, para o callback voltar). Nunca no front nem no repositório. O front só usa `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (`.env.local`, ver `.env.example`).
 
 ## Comandos
 
@@ -118,4 +120,7 @@ npm run db:reset         # recria o banco local com as migrations
 npm run db:types         # gera src/lib/database.types.ts a partir do banco local
 npm run functions:serve  # supabase functions serve
 npx supabase functions deploy webhook-venda --no-verify-jwt
+npx supabase functions deploy nuvemshop-callback --no-verify-jwt
+npx supabase functions deploy nuvemshop-conectar
+npx deno@2 check supabase/functions/*/index.ts   # tipos das Edge Functions
 ```

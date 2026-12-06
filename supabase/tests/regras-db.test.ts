@@ -263,3 +263,33 @@ describe('cancelamento de venda (0005)', () => {
     expect(ok).toBe(true)
   })
 })
+
+describe('integrações (0006)', () => {
+  let integ: string
+  it('lojista cria a integração e troca o segredo, mas não mexe em config', async () => {
+    ;[{ id: integ }] = await como<{ id: string }>(U1, 'authenticated',
+      `insert into integracoes (loja_id, plataforma) values ($1, 'pdv') returning id`, [L1])
+    const [{ webhook_secret }] = await como<{ webhook_secret: string }>(U1, 'authenticated', `select webhook_secret from integracoes where id = $1`, [integ])
+    expect(webhook_secret).toMatch(/^[0-9a-f]{48}$/)
+    await como(U1, 'authenticated', `update integracoes set webhook_secret = 'novo', ativo = false where id = $1`, [integ])
+    await expect(como(U1, 'authenticated', `update integracoes set config = '{"x":1}' where id = $1`, [integ])).rejects.toThrow('permission denied')
+  })
+  it('uma integração por plataforma por loja; plataforma desconhecida é recusada', async () => {
+    await expect(como(U1, 'authenticated', `insert into integracoes (loja_id, plataforma) values ($1, 'pdv')`, [L1])).rejects.toThrow('integracoes_loja_plataforma')
+    await expect(como(U1, 'authenticated', `insert into integracoes (loja_id, plataforma) values ($1, 'mercadolivre')`, [L1])).rejects.toThrow('integracoes_plataforma_check')
+  })
+  it('outra loja não vê a integração', async () => {
+    expect(await como(U2, 'authenticated', `select id from integracoes where id = $1`, [integ])).toEqual([])
+  })
+  it('credenciais: nem o dono lê pelo front; service role lê', async () => {
+    await como(null, 'service_role', `insert into integracao_credenciais (integracao_id, loja_externa_id, access_token) values ($1, '123', 'tok')`, [integ])
+    await expect(como(U1, 'authenticated', `select * from integracao_credenciais`)).rejects.toThrow('permission denied')
+    expect(await como(null, 'service_role', `select access_token from integracao_credenciais`)).toEqual([{ access_token: 'tok' }])
+  })
+  it('log de webhook: membro lê, só service role escreve', async () => {
+    await como(null, 'service_role', `insert into webhook_logs (loja_id, plataforma, pedido_externo, resultado, mensagem) values ($1, 'pdv', 'p1', 'erro', 'SKU X não existe')`, [L1])
+    expect(await como(U1, 'authenticated', `select mensagem from webhook_logs`)).toEqual([{ mensagem: 'SKU X não existe' }])
+    expect(await como(U2, 'authenticated', `select mensagem from webhook_logs`)).toEqual([])
+    await expect(como(U1, 'authenticated', `insert into webhook_logs (loja_id, plataforma, resultado) values ($1, 'pdv', 'erro')`, [L1])).rejects.toThrow('permission denied')
+  })
+})

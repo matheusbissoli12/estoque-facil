@@ -28,3 +28,6 @@ supabase/.branches
 supabase/.temp
 supabase/functions/.env
 .env
+
+# deno check local
+deno.lock
