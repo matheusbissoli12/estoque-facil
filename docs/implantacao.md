@@ -21,7 +21,8 @@ Legenda: 👤 = você faz (conta, senha, chave, aprovação) · 🤖 = o Claude 
 - [ ] 👤 **Plano Pro** (Organization → Billing): no gratuito o projeto pausa após 7 dias sem uso e o site para.
 - [ ] 👤 **SMTP próprio** (Authentication → Emails → SMTP Settings): o e-mail embutido aguenta poucas mensagens por hora. Serve Resend, Brevo, Amazon SES… Use um remetente do seu domínio.
 - [ ] 👤 **Textos dos e-mails** (Authentication → Emails → Templates): traduzir "Confirm signup" e "Reset password" para português.
-- [ ] 👤 Conferir **Authentication → URL Configuration**: Site URL e Redirect URLs com o endereço do Railway (já feito; refaça se trocar de domínio).
+- [ ] 👤 **Authentication → URL Configuration → Redirect URLs**: troque o endereço por `https://estoque-facil-production-01dc978e.up.railway.app/**` (com `/**` no fim), para o link de "esqueci minha senha" voltar em `/nova-senha`. Refaça se trocar de domínio.
+- [ ] 👤 **Termos e Privacidade**: preencher razão social, CNPJ, e-mail, encarregado e foro em `src/lib/empresa.ts` (ou me passar os dados) e pedir a um advogado para revisar `/termos` e `/privacidade`. A Meta pede a URL da política (`…/privacidade`) ao publicar o app do WhatsApp.
 
 ## Etapa 2 — WhatsApp (avisos, IA e resumo diário)
 

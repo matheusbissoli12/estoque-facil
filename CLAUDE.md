@@ -15,6 +15,11 @@ SaaS de controle de estoque para pequenas lojas. O lojista dá entrada nos produ
 
 Todas as telas do protótipo existem. As telas da área logada são carregadas sob demanda (`lazy` em `App.tsx`, `Suspense` no `AppLayout`) e as bibliotecas saem em arquivos próprios (`codeSplitting` em `vite.config.ts`: react, supabase, formularios, vendor). O cliente Supabase é tipado por `src/lib/database.types.ts` — regenere com `npm run db:types:remoto` depois de cada migration aplicada (parâmetro opcional de função do banco se omite com `undefined`, não `null`).
 
+## Conta e páginas públicas
+
+- **Esqueci minha senha:** no login, `resetPasswordForEmail` com `redirectTo = /nova-senha` (página `NovaSenha`). O cliente usa o fluxo implícito: o link já abre a sessão e dispara `PASSWORD_RECOVERY`; o `AuthProvider` leva para `/nova-senha` se o Supabase tiver devolvido para outra página (ex.: quando `/nova-senha` não está nas Redirect URLs). Senha nova: mínimo `MIN_SENHA` (8, `src/lib/senha.ts`); no login vale a senha que a pessoa já tem.
+- **Termos (`/termos`) e Privacidade (`/privacidade`):** públicas, linkadas no login, no cadastro ("ao criar a conta, você concorda…") e no onboarding (`RodapeLegal`). Dados da empresa em `src/lib/empresa.ts`; enquanto houver "[...]", as páginas mostram aviso de rascunho. A Política descreve o tratamento real (fornecedores: Supabase, Railway, Meta, Anthropic, Nuvemshop, e-mail): **se mudar o tratamento de dados, atualize `Privacidade.tsx`.** Textos a revisar com advogado.
+
 ## Stack
 
 - Front: React 19 + Vite + TypeScript + Tailwind v4 + componentes no estilo shadcn/ui (`src/components/ui`, `components.json` pronto para `npx shadcn add`), React Router, TanStack Query, react-hook-form + zod.

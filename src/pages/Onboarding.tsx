@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form'
 import { useNavigate } from 'react-router'
 import { z } from 'zod'
 import { Marca } from '@/components/Marca'
+import { RodapeLegal } from '@/components/RodapeLegal'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -65,6 +66,7 @@ export default function Onboarding() {
         <p className="text-center text-sm">
           <Button variant="link" onClick={() => supabase.auth.signOut()}>Sair</Button>
         </p>
+        <RodapeLegal />
       </div>
     </main>
   )

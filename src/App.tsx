@@ -1,4 +1,4 @@
-import { lazy } from 'react'
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { AppLayout } from '@/components/AppLayout'
 import { useAuth } from '@/hooks/useAuth'
@@ -15,6 +15,10 @@ const EntradaNFe = lazy(() => import('@/pages/EntradaNFe'))
 const Vendas = lazy(() => import('@/pages/Vendas'))
 const WhatsApp = lazy(() => import('@/pages/WhatsApp'))
 const Integracoes = lazy(() => import('@/pages/Integracoes'))
+// Telas públicas (sem login).
+const NovaSenha = lazy(() => import('@/pages/NovaSenha'))
+const Termos = lazy(() => import('@/pages/Termos'))
+const Privacidade = lazy(() => import('@/pages/Privacidade'))
 
 function Carregando() {
   return <div className="grid min-h-screen place-items-center text-muted-foreground" role="status">Carregando…</div>
@@ -53,6 +57,9 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<Login />} />
+        <Route path="/nova-senha" element={<Suspense fallback={<Carregando />}><NovaSenha /></Suspense>} />
+        <Route path="/termos" element={<Suspense fallback={<Carregando />}><Termos /></Suspense>} />
+        <Route path="/privacidade" element={<Suspense fallback={<Carregando />}><Privacidade /></Suspense>} />
         <Route path="/onboarding" element={<AreaLogada onboarding />} />
         <Route element={<AreaLogada />}>
           <Route index element={<Painel />} />
