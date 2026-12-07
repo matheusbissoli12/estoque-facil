@@ -471,6 +471,7 @@
     "webhook-venda": { "verify_jwt": false },
     "nuvemshop-callback": { "verify_jwt": false },
     "nuvemshop-conectar": { "verify_jwt": true },
+    "webhook-reprocessar": { "verify_jwt": true },
     // Chamadas pelo pg_cron (Authorization: Bearer CRON_SECRET) e pela Meta (assinatura HMAC).
     "whatsapp-enviar": { "verify_jwt": false },
     "resumo-diario": { "verify_jwt": false },

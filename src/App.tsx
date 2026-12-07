@@ -1,16 +1,20 @@
+import { lazy } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { AppLayout } from '@/components/AppLayout'
 import { useAuth } from '@/hooks/useAuth'
 import { useLoja } from '@/hooks/useLoja'
 import { mensagemDeErro, supabaseConfigurado } from '@/lib/supabase'
-import EntradaNFe from '@/pages/EntradaNFe'
-import Estoque from '@/pages/Estoque'
-import Integracoes from '@/pages/Integracoes'
 import Login from '@/pages/Login'
 import Onboarding from '@/pages/Onboarding'
-import Painel from '@/pages/Painel'
-import Vendas from '@/pages/Vendas'
-import WhatsApp from '@/pages/WhatsApp'
+
+// Cada tela da área logada vira um arquivo à parte, baixado só quando aberta:
+// o login abre rápido mesmo no celular. O carregamento aparece no AppLayout (Suspense).
+const Painel = lazy(() => import('@/pages/Painel'))
+const Estoque = lazy(() => import('@/pages/Estoque'))
+const EntradaNFe = lazy(() => import('@/pages/EntradaNFe'))
+const Vendas = lazy(() => import('@/pages/Vendas'))
+const WhatsApp = lazy(() => import('@/pages/WhatsApp'))
+const Integracoes = lazy(() => import('@/pages/Integracoes'))
 
 function Carregando() {
   return <div className="grid min-h-screen place-items-center text-muted-foreground" role="status">Carregando…</div>

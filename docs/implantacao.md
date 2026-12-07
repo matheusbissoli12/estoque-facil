@@ -103,10 +103,8 @@ Se algo falhar: Supabase → Edge Functions → *whatsapp-webhook* / *whatsapp-e
 
 ## Etapa 4 — Melhorias (sem pressa) 🤖
 
-- Apagar `src/pages/EmBreve.tsx` (sem uso).
-- Gerar os tipos do banco (`npm run db:types` com o projeto ligado) e tipar o cliente Supabase.
-- Dividir o bundle (lazy loading das páginas) — o build avisa > 500 kB.
-- Botão "reprocessar" nos pedidos com erro em Integrações.
+Feito em 07/12: tipos do banco, telas sob demanda + bibliotecas em arquivos próprios, "Tentar de novo" nos pedidos com erro, limpeza do `EmBreve.tsx`. Falta:
+
 - Trocar de loja quando o usuário tiver mais de uma.
 - Domínio próprio no Railway (e atualizar Site URL/Redirect URLs e `APP_URL`).
 - NF-e fase 2: importar pela chave de acesso (Focus NFe / NFE.io), sem baixar o XML.

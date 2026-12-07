@@ -35,7 +35,7 @@ export function useCriarLoja() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (v: { nome: string; whatsapp: string | null }) => {
-      const { data, error } = await supabase.rpc('criar_loja', { p_nome: v.nome, p_whatsapp: v.whatsapp })
+      const { data, error } = await supabase.rpc('criar_loja', { p_nome: v.nome, p_whatsapp: v.whatsapp ?? undefined })
       if (error) throw error
       return data as string
     },

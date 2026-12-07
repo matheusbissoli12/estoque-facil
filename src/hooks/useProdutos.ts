@@ -98,7 +98,7 @@ export function useCriarProduto(lojaId: string) {
         p_loja: lojaId,
         p_sku: f.sku,
         p_nome: f.nome,
-        p_ean: f.ean || null,
+        p_ean: f.ean || undefined,
         p_minimo: f.minimo,
         p_custo: f.custo,
         p_preco: f.preco,

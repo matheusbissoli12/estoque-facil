@@ -13,7 +13,7 @@ SaaS de controle de estoque para pequenas lojas. O lojista dá entrada nos produ
 - [x] 5. `webhook-venda` + adaptador Nuvemshop + tela Integrações
 - [x] 6. `whatsapp-enviar` + gatilho + template; depois `whatsapp-webhook` com IA; depois resumo diário
 
-Todas as telas do protótipo existem. `src/pages/EmBreve.tsx` ficou sem uso (pode ser apagado).
+Todas as telas do protótipo existem. As telas da área logada são carregadas sob demanda (`lazy` em `App.tsx`, `Suspense` no `AppLayout`) e as bibliotecas saem em arquivos próprios (`codeSplitting` em `vite.config.ts`: react, supabase, formularios, vendor). O cliente Supabase é tipado por `src/lib/database.types.ts` — regenere com `npm run db:types:remoto` depois de cada migration aplicada (parâmetro opcional de função do banco se omite com `undefined`, não `null`).
 
 ## Stack
 
@@ -43,7 +43,7 @@ supabase/
   agendamentos.sql  pg_cron (rodar uma vez no SQL Editor; não é migration)
   tests/        regras-db.test.ts (migrations rodando em PGlite), webhook-venda.test.ts, whatsapp.test.ts, assistente.test.ts
   functions/    webhook-venda/ (index.ts, nucleo.ts, tipos.ts, adapters/generico.ts, adapters/nuvemshop.ts),
-                nuvemshop-conectar/, nuvemshop-callback/,
+                webhook-reprocessar/ (tentar de novo um pedido com erro), nuvemshop-conectar/, nuvemshop-callback/,
                 whatsapp-enviar/ (index.ts, fila.ts), whatsapp-webhook/ (index.ts, conversa.ts, assistente.ts, ferramentas.ts),
                 resumo-diario/ (index.ts, resumo.ts), deno.json
     _shared/    supabase-admin.ts, http.ts, cron.ts, banco.ts, nuvemshop.ts, whatsapp.ts (WhatsAppProvider)
@@ -89,7 +89,7 @@ Qualquer mudança no banco vira uma migration nova (`0009_...sql` em diante) e g
 - Integração: Edge Function `webhook-venda` (`verify_jwt = false`). `nucleo.ts`, `tipos.ts` e `adapters/` não importam nada do Deno — são testados no Vitest; `index.ts` e `_shared/` usam Deno (conferir com `npx deno@2 check supabase/functions/*/index.ts`).
   - **Genérico (PDV)** — `POST /functions/v1/webhook-venda` com cabeçalho `x-webhook-secret` = `integracoes.webhook_secret` da loja (comparação em tempo constante). Corpo: `{ loja_id, origem, pedido_id, data?, status?, itens: [{ sku, quantidade, preco }] }`; status pago (padrão) / cancelado / pendente.
   - **Nuvemshop** — `POST /functions/v1/webhook-venda/nuvemshop`. O aviso traz só `{ store_id, event, id }`, assinado com HMAC-SHA256 (hex) do corpo cru usando o client secret do app (`x-linkedstore-hmac-sha256`). A loja é achada pelo `store_id` em `integracao_credenciais` (tabela sem acesso do front); o pedido vem de `GET /orders/{id}` (API `2025-03`, `Authorization: Bearer`, User-Agent obrigatório). Avisos chegam repetidos e fora de ordem: **a decisão usa o estado atual do pedido** (`status`/`payment_status`/`cancelled_at`), não o nome do evento. Eventos assinados: `order/paid`, `order/cancelled`.
-  - Regras do núcleo (iguais para todas): pendente → ignora; cancelado → `cancelar_venda` (idempotente); pago → SKU→produto (sem diferenciar maiúscula; linhas repetidas somam) → `registrar_venda`. **SKU desconhecido → 422, nada baixa**; estoque insuficiente → 409 com a mensagem do banco; pedido já lançado → 200 "duplicada". Tudo vai para `webhook_logs` e aparece na tela Integrações. Como a Nuvemshop reenvia não-2xx por até 48h, um pedido com SKU errado entra sozinho depois que o lojista corrige o SKU.
+  - Regras do núcleo (iguais para todas): pendente → ignora; cancelado → `cancelar_venda` (idempotente); pago → SKU→produto (sem diferenciar maiúscula; linhas repetidas somam) → `registrar_venda`. **SKU desconhecido → 422, nada baixa**; estoque insuficiente → 409 com a mensagem do banco; pedido já lançado → 200 "duplicada". Tudo vai para `webhook_logs` e aparece na tela Integrações; no erro, o log guarda o pedido normalizado (`detalhes.pedido`) e a tela oferece **Tentar de novo** (`webhook-reprocessar`: lê o log como o usuário — RLS —, reaplica com o mesmo núcleo e marca `reprocessado_em` quando dá certo). Como a Nuvemshop reenvia não-2xx por até 48h, um pedido com SKU errado entra sozinho depois que o lojista corrige o SKU.
   - Conexão Nuvemshop (OAuth): o front chama `nuvemshop-conectar` (JWT; confere `is_membro`; grava `oauth_state` em `integracoes.config`) e vai para `https://www.nuvemshop.com.br/apps/{APP_ID}/authorize?state=…`. A Nuvemshop volta em `nuvemshop-callback` (sem JWT), que troca o `code` por token (não expira), salva em `integracao_credenciais`, assina os webhooks e redireciona para `APP_URL/integracoes?nuvemshop=conectada|erro|expirado|outra-loja`.
   - Para ativar: criar o app no Portal de Parceiros da Nuvemshop com escopo `read_orders` e URL de redirecionamento `https://<projeto>.supabase.co/functions/v1/nuvemshop-callback`; configurar os secrets abaixo.
   - Próximos adaptadores (Shopify, Tray, WooCommerce): um arquivo em `adapters/` que produza `PedidoNormalizado` e uma rota em `index.ts`.
@@ -125,10 +125,12 @@ npm run typecheck        # tsc
 npm run db:start         # supabase start (Docker)
 npm run db:reset         # recria o banco local com as migrations
 npm run db:types         # gera src/lib/database.types.ts a partir do banco local
+npm run db:types:remoto  # idem, a partir do projeto ligado (jlofxuruichttzpomcno)
 npm run functions:serve  # supabase functions serve
 npx supabase functions deploy webhook-venda --no-verify-jwt
 npx supabase functions deploy nuvemshop-callback --no-verify-jwt
 npx supabase functions deploy nuvemshop-conectar
+npx supabase functions deploy webhook-reprocessar
 npx supabase functions deploy whatsapp-webhook --no-verify-jwt
 npx supabase functions deploy whatsapp-enviar --no-verify-jwt
 npx supabase functions deploy resumo-diario --no-verify-jwt

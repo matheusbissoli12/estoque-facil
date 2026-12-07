@@ -43,6 +43,16 @@ export function bancoSupabase(db: SupabaseClient): Banco {
   }
 }
 
+/**
+ * Pedido que não foi lançado (erro) guarda o pedido normalizado no log, para o lojista
+ * poder "tentar de novo" depois de corrigir o SKU ou o estoque (webhook-reprocessar).
+ */
+export function detalhesDoLog(pedido: Pick<PedidoNormalizado, 'pedido_id' | 'numero'> | null, r: Resposta) {
+  const completo = pedido && 'itens' in pedido ? (pedido as PedidoNormalizado) : null
+  if (r.resultado === 'erro' && completo) return { ...(r.detalhes ?? {}), pedido: completo }
+  return r.detalhes ?? null
+}
+
 /** Grava o resultado no webhook_logs (aparece na tela Integrações) e marca o último evento. */
 export async function registrarLog(
   db: SupabaseClient,
@@ -59,7 +69,7 @@ export async function registrarLog(
     pedido_externo: pedido ? (pedido.numero ? `${pedido.numero} (${pedido.pedido_id})` : pedido.pedido_id) : null,
     resultado: r.resultado,
     mensagem: r.mensagem,
-    detalhes: r.detalhes ?? null,
+    detalhes: detalhesDoLog(pedido, r),
   })
   if (error) console.error('webhook_logs', error.message)
   if (integracaoId) await db.from('integracoes').update({ ultimo_evento_em: new Date().toISOString() }).eq('id', integracaoId)

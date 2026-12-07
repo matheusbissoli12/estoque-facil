@@ -79,7 +79,7 @@ export function useLancarNFe(lojaId: string) {
           valor_total: nota.valorTotal,
         },
         p_itens: itens,
-        p_xml_path: xmlSalvo ? caminho : null,
+        p_xml_path: xmlSalvo ? caminho : undefined,
       })
       if (error) throw error
       return { notaId: data as string, xmlSalvo }

@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import type { Database } from './database.types'
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
@@ -6,9 +7,8 @@ const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
 /** false quando o .env.local ainda não foi preenchido — o App mostra instruções. */
 export const supabaseConfigurado = Boolean(url && anonKey)
 
-// Tipos do banco: rode `npm run db:types` (com `supabase start` no ar) e passe
-// `Database` como genérico aqui: createClient<Database>(...)
-export const supabase = createClient(url ?? 'http://localhost:54321', anonKey ?? 'sem-chave', {
+// Tipos do banco gerados do projeto: `npm run db:types:remoto` (ou `db:types` com o banco local).
+export const supabase = createClient<Database>(url ?? 'http://localhost:54321', anonKey ?? 'sem-chave', {
   auth: { persistSession: true, autoRefreshToken: true },
 })
 

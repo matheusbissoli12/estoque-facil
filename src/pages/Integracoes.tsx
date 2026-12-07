@@ -12,6 +12,8 @@ import {
   useCriarIntegracao,
   useIntegracoes,
   useLogsWebhook,
+  podeReprocessar,
+  useReprocessar,
   type Integracao,
   type LogWebhook,
 } from '@/hooks/useIntegracoes'
@@ -286,6 +288,7 @@ function Eventos({ lojaId }: { lojaId: string }) {
               <th>Pedido</th>
               <th>Resultado</th>
               <th>Detalhe</th>
+              <th><span className="sr-only">Ações</span></th>
             </tr>
           </thead>
           <tbody>
@@ -298,11 +301,26 @@ function Eventos({ lojaId }: { lojaId: string }) {
                   {ESTILO_RESULTADO[l.resultado].rotulo}
                 </td>
                 <td data-l="Detalhe" className="text-sm">{l.mensagem}</td>
+                <td data-l="" className="text-right">{podeReprocessar(l) && <TentarDeNovo lojaId={lojaId} log={l} />}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
     </Card>
+  )
+}
+
+/** Depois de corrigir o SKU ou o estoque, o lojista reaplica o pedido sem esperar a plataforma reenviar. */
+function TentarDeNovo({ lojaId, log }: { lojaId: string; log: LogWebhook }) {
+  const reprocessar = useReprocessar(lojaId)
+  return (
+    <span className="inline-grid justify-items-end gap-1">
+      <Button size="sm" variant="outline" disabled={reprocessar.isPending} onClick={() => reprocessar.mutate(log.id)}>
+        {reprocessar.isPending ? 'Tentando…' : 'Tentar de novo'}
+      </Button>
+      {reprocessar.isError && <span role="alert" className="max-w-56 text-xs text-bad">{mensagemDeErro(reprocessar.error)}</span>}
+      {reprocessar.data?.resultado === 'erro' && <span role="status" className="max-w-56 text-xs text-bad">Ainda não deu: {reprocessar.data.mensagem}</span>}
+    </span>
   )
 }

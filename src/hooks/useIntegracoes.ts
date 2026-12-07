@@ -18,6 +18,8 @@ export type LogWebhook = {
   resultado: 'registrada' | 'cancelada' | 'ignorada' | 'duplicada' | 'erro'
   mensagem: string | null
   created_at: string
+  /** Em erro, guarda o pedido (para tentar de novo); depois de reprocessado, reprocessado_em. */
+  detalhes: { pedido?: unknown; reprocessado_em?: string } | null
 }
 
 const chave = (lojaId: string) => ['integracoes', lojaId] as const
@@ -43,12 +45,37 @@ export function useLogsWebhook(lojaId: string, limite = 30) {
     queryFn: async (): Promise<LogWebhook[]> => {
       const { data, error } = await supabase
         .from('webhook_logs')
-        .select('id, plataforma, pedido_externo, resultado, mensagem, created_at')
+        .select('id, plataforma, pedido_externo, resultado, mensagem, created_at, detalhes')
         .eq('loja_id', lojaId)
         .order('created_at', { ascending: false })
         .limit(limite)
       if (error) throw error
       return (data ?? []) as LogWebhook[]
+    },
+  })
+}
+
+/** Pode tentar de novo: deu erro, guardou o pedido e ainda não foi reprocessado. */
+export const podeReprocessar = (l: LogWebhook) => l.resultado === 'erro' && Boolean(l.detalhes?.pedido) && !l.detalhes?.reprocessado_em
+
+/** Reaplica um pedido que não foi lançado (função webhook-reprocessar, com o usuário logado). */
+export function useReprocessar(lojaId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (logId: string) => {
+      const { data, error } = await supabase.functions.invoke('webhook-reprocessar', { body: { log_id: logId } })
+      if (error) {
+        const ctx = (error as { context?: unknown }).context
+        const corpo = ctx instanceof Response ? await ctx.json().catch(() => null) : null
+        throw corpo?.erro ? new Error(corpo.erro) : error
+      }
+      return data as { resultado: LogWebhook['resultado']; mensagem: string }
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ['webhook-logs', lojaId] })
+      qc.invalidateQueries({ queryKey: ['produtos', lojaId] })
+      qc.invalidateQueries({ queryKey: ['vendas', lojaId] })
+      qc.invalidateQueries({ queryKey: ['movimentacoes', lojaId] })
     },
   })
 }

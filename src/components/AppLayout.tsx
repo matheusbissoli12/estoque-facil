@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { Suspense, type ReactNode } from 'react'
 import { LogOut } from 'lucide-react'
 import { NavLink, Outlet } from 'react-router'
 import { Marca } from '@/components/Marca'
@@ -63,7 +63,9 @@ export function AppLayout({ loja }: { loja: Loja }) {
         </div>
       </nav>
       <main className="w-full max-w-[1240px] px-[max(4vw,16px)] py-[clamp(20px,3vw,40px)]">
-        <Outlet />
+        <Suspense fallback={<p className="text-muted-foreground" role="status">Carregando…</p>}>
+          <Outlet />
+        </Suspense>
       </main>
     </div>
   )

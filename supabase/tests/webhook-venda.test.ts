@@ -163,3 +163,35 @@ describe('Nuvemshop', () => {
     expect(pedidoDaNuvemshop(LOJA, { ...base, ...mudanca }).status).toBe(status)
   })
 })
+
+describe('tentar de novo (webhook-reprocessar)', async () => {
+  const { detalhesDoLog } = await import('../functions/_shared/banco.ts')
+  const { pedidoParaReprocessar } = await import('../functions/webhook-venda/reprocessar.ts')
+  const p = pedido({ itens: [{ sku: 'NAO-EXISTE', quantidade: 1, preco: 5 }] })
+
+  it('só o erro guarda o pedido completo no log', () => {
+    expect(detalhesDoLog(p, { http: 422, resultado: 'erro', mensagem: 'x', detalhes: { skus_desconhecidos: ['NAO-EXISTE'] } }))
+      .toEqual({ skus_desconhecidos: ['NAO-EXISTE'], pedido: p })
+    expect(detalhesDoLog(p, { http: 200, resultado: 'registrada', mensagem: 'x', detalhes: { venda_id: 'v1' } })).toEqual({ venda_id: 'v1' })
+    expect(detalhesDoLog({ pedido_id: '1' }, { http: 502, resultado: 'erro', mensagem: 'x' })).toBeNull()
+  })
+
+  it('reprocessa só erro com pedido guardado, da mesma loja, uma vez', () => {
+    const log = { loja_id: LOJA, resultado: 'erro', detalhes: { pedido: p } }
+    expect(pedidoParaReprocessar(log)).toEqual({ ok: true, pedido: p })
+    expect(pedidoParaReprocessar({ ...log, resultado: 'registrada' })).toMatchObject({ ok: false })
+    expect(pedidoParaReprocessar({ ...log, detalhes: null })).toMatchObject({ ok: false, erro: expect.stringContaining('reenviar') })
+    expect(pedidoParaReprocessar({ ...log, loja_id: 'outra' })).toMatchObject({ ok: false, erro: 'Pedido de outra loja.' })
+    expect(pedidoParaReprocessar({ ...log, detalhes: { pedido: p, reprocessado_em: '2026-12-07' } })).toMatchObject({ ok: false })
+  })
+
+  it('depois de cadastrar o SKU, o mesmo pedido entra', async () => {
+    const { banco, estoque } = bancoFalso({ estoque: { 'CAF-500': 10 } })
+    const pedidoErro = pedido({ itens: [{ sku: 'LEI-1L', quantidade: 2, preco: 5 }] })
+    expect(await processarPedido(banco, pedidoErro)).toMatchObject({ http: 422 })
+    const { banco: corrigido, estoque: e2 } = bancoFalso({ estoque: { 'CAF-500': 10, 'LEI-1L': 5 } })
+    expect(await processarPedido(corrigido, pedidoErro)).toMatchObject({ resultado: 'registrada' })
+    expect(e2['LEI-1L']).toBe(3)
+    expect(estoque['CAF-500']).toBe(10)
+  })
+})
