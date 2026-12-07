@@ -3,32 +3,82 @@
 /* Identidade do protótipo (etiqueta de almoxarifado), em versão de produto:
    fundo neutro levemente cinza, cartões brancos com sombra suave, tinta #0f1419,
    verde sinal #00a862 como única cor de marca; Space Grotesk nos títulos + Inter. */
+/* Tema: claro por padrão; escuro quando o sistema pede e a pessoa não escolheu
+   "claro", ou quando escolheu "escuro" (atributo data-tema no <html>, ver
+   src/lib/tema.ts). Não usar light-dark(): no build ele vira um polyfill que só
+   obedece ao sistema e ignora a escolha. Os dois blocos escuros abaixo são
+   iguais — mudou um, mude o outro. */
 :root {
-  color-scheme: light dark;
-  --background: light-dark(#f5f6f8, #0b0d10);
-  --foreground: light-dark(#0f1419, #e8eaed);
-  --card: light-dark(#ffffff, #13161b);
-  --muted-foreground: light-dark(#5d6470, #9aa1ad);
-  --border: light-dark(#e3e6eb, #252a32);
-  --border-strong: light-dark(#cfd4db, #343a44);
+  color-scheme: light;
+  --background: #f5f6f8;
+  --foreground: #0f1419;
+  --card: #ffffff;
+  --muted-foreground: #5d6470;
+  --border: #e3e6eb;
+  --border-strong: #cfd4db;
   /* superfície secundária: cabeçalho de tabela, blocos de código, linhas de destaque */
-  --surface: light-dark(#f8f9fb, #171b21);
-  --mist: light-dark(#ebf9f2, #0f2a1d);
+  --surface: #f8f9fb;
+  --mist: #ebf9f2;
   --go: #00a862;
-  /* verde para texto sobre fundo claro (contraste AA) */
-  --go-ink: light-dark(#047a4a, #34d399);
-  --warn: light-dark(#b45309, #fbbf24);
-  --warn-bg: light-dark(#fff7ed, #2a1d0b);
-  --bad: light-dark(#d1242f, #ff6b6b);
-  --bad-bg: light-dark(#fef2f2, #2c1214);
+  /* verde para texto (contraste AA) */
+  --go-ink: #047a4a;
+  --warn: #b45309;
+  --warn-bg: #fff7ed;
+  --bad: #d1242f;
+  --bad-bg: #fef2f2;
   /* barra lateral: sempre escura */
-  --side: light-dark(#0e1512, #080a0c);
+  --side: #0e1512;
   --side-foreground: #e6ece9;
   --side-muted: #8b9690;
   --side-hover: #ffffff12;
   --side-border: #ffffff14;
+  --chat-bg: #efeae2;
   --shadow-card: 0 1px 2px #1018280d, 0 1px 3px #1018280a;
   --shadow-pop: 0 12px 32px -8px #10182833, 0 4px 8px -4px #1018281a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-tema="claro"]) {
+    color-scheme: dark;
+    --background: #0b0d10;
+    --foreground: #e8eaed;
+    --card: #13161b;
+    --muted-foreground: #9aa1ad;
+    --border: #252a32;
+    --border-strong: #343a44;
+    --surface: #171b21;
+    --mist: #0f2a1d;
+    --go-ink: #34d399;
+    --warn: #fbbf24;
+    --warn-bg: #2a1d0b;
+    --bad: #ff6b6b;
+    --bad-bg: #2c1214;
+    --side: #080a0c;
+    --chat-bg: #111b21;
+    --shadow-card: 0 1px 2px #0000004d;
+    --shadow-pop: 0 12px 32px -8px #000000b3, 0 4px 8px -4px #00000066;
+  }
+}
+
+:root[data-tema="escuro"] {
+  color-scheme: dark;
+  --background: #0b0d10;
+  --foreground: #e8eaed;
+  --card: #13161b;
+  --muted-foreground: #9aa1ad;
+  --border: #252a32;
+  --border-strong: #343a44;
+  --surface: #171b21;
+  --mist: #0f2a1d;
+  --go-ink: #34d399;
+  --warn: #fbbf24;
+  --warn-bg: #2a1d0b;
+  --bad: #ff6b6b;
+  --bad-bg: #2c1214;
+  --side: #080a0c;
+  --chat-bg: #111b21;
+  --shadow-card: 0 1px 2px #0000004d;
+  --shadow-pop: 0 12px 32px -8px #000000b3, 0 4px 8px -4px #00000066;
 }
 
 @theme inline {

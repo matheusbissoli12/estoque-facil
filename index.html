@@ -12,8 +12,7 @@
       // Tema salvo (ver src/lib/tema.ts) aplicado antes do primeiro desenho, para não piscar.
       try {
         var t = localStorage.getItem('estoque-facil:tema')
-        if (t === 'claro') document.documentElement.style.colorScheme = 'light'
-        if (t === 'escuro') document.documentElement.style.colorScheme = 'dark'
+        if (t === 'claro' || t === 'escuro') document.documentElement.dataset.tema = t
       } catch (e) {}
     </script>
   </head>

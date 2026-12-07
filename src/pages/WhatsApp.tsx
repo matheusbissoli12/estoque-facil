@@ -177,7 +177,7 @@ function Conversa({ loja }: { loja: Loja }) {
           <div className="text-xs opacity-70">{loja.whatsapp_dono ? formatarFone(loja.whatsapp_dono) : 'sem número do dono'}</div>
         </div>
       </div>
-      <div className="flex h-[480px] flex-col-reverse overflow-y-auto rounded-[18px] bg-[light-dark(#efeae2,#111b21)] p-3.5">
+      <div className="flex h-[480px] flex-col-reverse overflow-y-auto rounded-[18px] bg-(--chat-bg) p-3.5">
         {/* column-reverse: abre já rolado para a mensagem mais recente */}
         <div className="flex flex-col gap-2">
           {msgs.isPending && <p className="text-center text-sm text-[#667781]">Carregando…</p>}
