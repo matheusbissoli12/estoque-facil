@@ -1,10 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
-import { Link, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import { z } from 'zod'
-import { Marca } from '@/components/Marca'
-import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
+import { TelaAuth } from '@/components/TelaAuth'
+import { Aviso } from '@/components/ui/aviso'
+import { Button, LinkBotao } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { FieldError, Label } from '@/components/ui/label'
 import { useAuth } from '@/hooks/useAuth'
@@ -35,49 +35,43 @@ export default function NovaSenha() {
     navigate('/', { replace: true })
   })
 
+  if (carregando) {
+    return (
+      <TelaAuth titulo="Crie uma senha nova">
+        <p className="text-muted-foreground" role="status">Carregando…</p>
+      </TelaAuth>
+    )
+  }
+
+  if (!session) {
+    return (
+      <TelaAuth
+        titulo="Link inválido ou vencido"
+        apoio="O link para trocar a senha vale por pouco tempo e só pode ser usado uma vez. Peça um novo na tela de login."
+      >
+        <LinkBotao to="/login" className="w-full">Ir para o login</LinkBotao>
+      </TelaAuth>
+    )
+  }
+
   return (
-    <main className="grid min-h-screen place-items-center bg-mist px-4 py-10">
-      <div className="w-full max-w-[420px] space-y-6">
-        <Marca className="justify-center" />
-        <Card className="space-y-5 p-6">
-          {carregando ? (
-            <p className="text-muted-foreground" role="status">Carregando…</p>
-          ) : !session ? (
-            <div className="space-y-3">
-              <h1 className="text-2xl font-bold">Link inválido ou vencido</h1>
-              <p className="text-sm text-muted-foreground">
-                O link para trocar a senha vale por pouco tempo e só pode ser usado uma vez. Peça um novo na tela de login.
-              </p>
-              <Link to="/login" className="inline-flex min-h-11 items-center rounded-[10px] bg-primary px-4 font-semibold text-primary-foreground">
-                Ir para o login
-              </Link>
-            </div>
-          ) : (
-            <>
-              <div className="space-y-1">
-                <h1 className="text-2xl font-bold">Crie uma senha nova</h1>
-                <p className="text-sm text-muted-foreground">Para {session.user.email}.</p>
-              </div>
-              <form onSubmit={salvar} className="grid gap-3" noValidate>
-                <Label>
-                  Senha nova
-                  <Input type="password" autoComplete="new-password" autoFocus aria-invalid={!!errors.senha} {...form.register('senha')} />
-                  <FieldError>{errors.senha?.message}</FieldError>
-                </Label>
-                <Label>
-                  Repita a senha
-                  <Input type="password" autoComplete="new-password" aria-invalid={!!errors.confirmar} {...form.register('confirmar')} />
-                  <FieldError>{errors.confirmar?.message}</FieldError>
-                </Label>
-                {errors.root && <p role="alert" className="text-sm text-bad">{errors.root.message}</p>}
-                <Button type="submit" disabled={isSubmitting} className="mt-1">
-                  {isSubmitting ? 'Salvando…' : 'Salvar senha e entrar'}
-                </Button>
-              </form>
-            </>
-          )}
-        </Card>
-      </div>
-    </main>
+    <TelaAuth titulo="Crie uma senha nova" apoio={<>Para <b className="font-medium text-foreground">{session.user.email}</b>.</>}>
+      <form onSubmit={salvar} className="grid gap-4" noValidate>
+        <Label>
+          Senha nova
+          <Input type="password" autoComplete="new-password" autoFocus aria-invalid={!!errors.senha} {...form.register('senha')} />
+          <FieldError>{errors.senha?.message}</FieldError>
+        </Label>
+        <Label>
+          Repita a senha
+          <Input type="password" autoComplete="new-password" aria-invalid={!!errors.confirmar} {...form.register('confirmar')} />
+          <FieldError>{errors.confirmar?.message}</FieldError>
+        </Label>
+        {errors.root && <Aviso role="alert" tom="erro">{errors.root.message}</Aviso>}
+        <Button type="submit" disabled={isSubmitting} className="mt-1">
+          {isSubmitting ? 'Salvando…' : 'Salvar senha e entrar'}
+        </Button>
+      </form>
+    </TelaAuth>
   )
 }

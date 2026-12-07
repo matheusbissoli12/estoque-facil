@@ -1,9 +1,9 @@
+import { Badge } from '@/components/ui/badge'
 import { ROTULO_SITUACAO, situacao } from '@/lib/estoque'
-import { cn } from '@/lib/utils'
 
-const COR = { low: 'text-bad', near: 'text-warn', ok: 'text-go' } as const
+const TOM = { low: 'erro', near: 'aviso', ok: 'ok' } as const
 
 export function SituacaoTag({ quantidade, minimo }: { quantidade: number; minimo: number }) {
   const s = situacao({ quantidade, minimo })
-  return <span className={cn('text-[13px] font-semibold whitespace-nowrap', COR[s])}>{ROTULO_SITUACAO[s]}</span>
+  return <Badge tom={TOM[s]} ponto>{ROTULO_SITUACAO[s]}</Badge>
 }

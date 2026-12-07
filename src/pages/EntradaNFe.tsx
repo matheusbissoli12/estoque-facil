@@ -1,8 +1,9 @@
+import { CheckCircle2, UploadCloud } from 'lucide-react'
 import { useRef, useState, type DragEvent } from 'react'
-import { Link } from 'react-router'
 import { Cabecalho } from '@/components/AppLayout'
 import { NFePreview, type ResumoLancamento } from '@/components/NFePreview'
-import { Button } from '@/components/ui/button'
+import { Aviso } from '@/components/ui/aviso'
+import { Button, LinkBotao } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { useLojaAtual } from '@/hooks/useLojaAtual'
 import { useProdutos } from '@/hooks/useProdutos'
@@ -54,20 +55,21 @@ export default function EntradaNFe() {
       />
 
       {estado.etapa === 'lancada' ? (
-        <Card className="grid justify-items-start gap-3">
+        <Card className="grid justify-items-start gap-3 p-6">
+          <span className="grid size-11 place-items-center rounded-full bg-mist text-go-ink" aria-hidden>
+            <CheckCircle2 className="size-6" />
+          </span>
           <h2 className="text-xl font-bold">Entrada da NF-e {estado.resumo.numero} lançada</h2>
-          <p>
+          <p className="text-muted-foreground">
             {qtd(estado.resumo.unidades)} unidades somadas ao estoque em {estado.resumo.itens} produto{estado.resumo.itens > 1 ? 's' : ''}
             {estado.resumo.novos > 0 && <> ({estado.resumo.novos} cadastrado{estado.resumo.novos > 1 ? 's' : ''} agora)</>}.
           </p>
           {!estado.resumo.xmlSalvo && (
-            <p className="text-sm text-warn">O estoque foi lançado, mas a cópia do XML não foi guardada. Guarde o arquivo por garantia.</p>
+            <Aviso tom="aviso">O estoque foi lançado, mas a cópia do XML não foi guardada. Guarde o arquivo por garantia.</Aviso>
           )}
           <div className="flex flex-wrap gap-2.5">
             <Button onClick={() => setEstado({ etapa: 'vazio' })}>Lançar outra nota</Button>
-            <Link to="/estoque" className="inline-flex min-h-11 items-center rounded-[10px] border border-border bg-card px-4 font-semibold">
-              Ver estoque
-            </Link>
+            <LinkBotao to="/estoque" variant="outline">Ver estoque</LinkBotao>
           </div>
         </Card>
       ) : (
@@ -80,15 +82,18 @@ export default function EntradaNFe() {
             onDragLeave={() => setArrastando(false)}
             onDrop={soltar}
             className={cn(
-              'grid justify-items-center gap-3 rounded-2xl border-2 border-dashed border-go bg-mist px-5 text-center transition-colors',
-              estado.etapa === 'conferir' ? 'py-4' : 'py-8',
-              arrastando && 'bg-go text-white',
+              'grid justify-items-center gap-3 rounded-xl border-2 border-dashed bg-card px-5 text-center transition-colors',
+              estado.etapa === 'conferir' ? 'border-border py-4' : 'border-border-strong py-12',
+              arrastando && 'border-go bg-mist',
             )}
           >
             {estado.etapa === 'vazio' && (
               <>
-                <b className="font-display text-xl">Arraste o XML da NF-e aqui</b>
-                <span className={cn('text-sm', arrastando ? 'text-white' : 'text-muted-foreground')}>
+                <span className="grid size-12 place-items-center rounded-xl bg-mist text-go-ink" aria-hidden>
+                  <UploadCloud className="size-6" />
+                </span>
+                <b className="font-display text-lg">Arraste o XML da NF-e aqui</b>
+                <span className="-mt-1.5 text-sm text-muted-foreground">
                   É o arquivo .xml que o fornecedor manda por e-mail junto com o DANFE.
                 </span>
               </>
@@ -109,7 +114,7 @@ export default function EntradaNFe() {
           </div>
 
           {estado.etapa === 'vazio' && estado.erro && (
-            <p role="alert" className="mt-4 text-bad">{estado.erro}</p>
+            <Aviso role="alert" tom="erro" className="mt-4">{estado.erro}</Aviso>
           )}
           {produtos.isError && <p role="alert" className="mt-4 text-bad">{mensagemDeErro(produtos.error)}</p>}
 

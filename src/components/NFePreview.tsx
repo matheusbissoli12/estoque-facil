@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Aviso } from '@/components/ui/aviso'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useDePara, useLancarNFe, useNotaLancada, type ItemLancamento } from '@/hooks/useNFe'
@@ -140,30 +141,46 @@ export function NFePreview({
   const bloqueada = Boolean(jaLancada.data)
 
   return (
-    <section aria-label={`NF-e ${nota.numero}`} className="mt-5">
-      <div className="mb-3 flex flex-wrap gap-2.5 text-sm [&>div]:rounded-[10px] [&>div]:bg-mist [&>div]:px-3 [&>div]:py-2">
-        <div>NF-e nº <b>{nota.numero}</b>{nota.serie && <> · série {nota.serie}</>}</div>
-        <div>Fornecedor: <b>{nota.fornecedor.nome}</b> <span className="text-muted-foreground">{cnpj(nota.fornecedor.cnpj)}</span></div>
-        {nota.emitidaEm && <div>Emitida em {dataHora(nota.emitidaEm)}</div>}
-        <div>{nota.itens.length} itens · {brl(nota.valorTotal)}</div>
-      </div>
+    <section aria-label={`NF-e ${nota.numero}`} className="mt-5 rounded-xl border border-border bg-card shadow-card">
+      <dl className="grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-x-6 gap-y-3 border-b border-border p-5 text-sm">
+        <div>
+          <dt className="text-xs text-muted-foreground">NF-e</dt>
+          <dd className="mt-0.5 font-semibold">nº {nota.numero}{nota.serie && <span className="font-normal text-muted-foreground"> · série {nota.serie}</span>}</dd>
+        </div>
+        <div className="min-[700px]:col-span-2">
+          <dt className="text-xs text-muted-foreground">Fornecedor</dt>
+          <dd className="mt-0.5 font-semibold">{nota.fornecedor.nome} <span className="font-normal text-muted-foreground">{cnpj(nota.fornecedor.cnpj)}</span></dd>
+        </div>
+        {nota.emitidaEm && (
+          <div>
+            <dt className="text-xs text-muted-foreground">Emitida em</dt>
+            <dd className="mt-0.5 font-semibold">{dataHora(nota.emitidaEm)}</dd>
+          </div>
+        )}
+        <div>
+          <dt className="text-xs text-muted-foreground">Total</dt>
+          <dd className="mt-0.5 font-semibold tabular-nums">{brl(nota.valorTotal)} <span className="font-normal text-muted-foreground">· {nota.itens.length} itens</span></dd>
+        </div>
+      </dl>
+      <div className="grid gap-3 px-5 empty:hidden [&:not(:empty)]:pt-4">
 
       {bloqueada && (
-        <p role="alert" className="mb-3 rounded-[10px] border border-bad p-3 text-sm text-bad">
+        <Aviso role="alert" tom="erro">
           Esta NF-e já foi lançada em {dataHora(jaLancada.data!.created_at)}. Lançar de novo duplicaria o estoque.
-        </p>
+        </Aviso>
       )}
       {destinoDiferente && (
-        <p role="status" className="mb-3 rounded-[10px] border border-warn p-3 text-sm">
+        <Aviso role="status" tom="aviso">
           Atenção: esta nota foi emitida para outro CNPJ ({cnpj(nota.destinatarioDoc!)}), não o da sua loja.
-        </p>
+        </Aviso>
       )}
+      </div>
 
       {carregandoDePara ? (
-        <p className="text-muted-foreground" role="status">Procurando os produtos no estoque…</p>
+        <p className="p-5 text-muted-foreground" role="status">Procurando os produtos no estoque…</p>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="stack w-full border-collapse [&_td]:border-b [&_td]:border-border [&_td]:px-2 [&_td]:py-2.5 [&_td]:align-top [&_th]:border-b [&_th]:border-border [&_th]:px-2 [&_th]:py-2.5 [&_th]:text-left [&_th]:text-[13px] [&_th]:font-medium [&_th]:text-muted-foreground">
+        <div className="mt-4 overflow-x-auto border-t border-border">
+          <table className="tabela topo stack">
             <thead>
               <tr>
                 <th>Item da nota</th>
@@ -181,7 +198,7 @@ export function NFePreview({
                 return (
                   <tr key={item.numero}>
                     <td data-l="Item">
-                      {item.descricao}
+                      <span className="font-medium">{item.descricao}</span>
                       <div className="text-[13px] text-muted-foreground">
                         Cód. {item.codigo} · EAN {item.ean ?? 'sem código de barras'} · {qtd(item.quantidade)} {item.unidade} × {brl(item.valorUnitario)}
                       </div>
@@ -194,7 +211,7 @@ export function NFePreview({
                             type="number"
                             min={1}
                             step="any"
-                            className="min-h-9.5 w-16 text-right"
+                            className="min-h-9 w-16 text-right"
                             aria-label={`Unidades por ${item.unidade} — ${item.descricao}`}
                             value={Number.isFinite(linha.fator) ? linha.fator : ''}
                             onChange={(e) => ajustar(item.numero, { fator: e.target.valueAsNumber })}
@@ -214,7 +231,7 @@ export function NFePreview({
                         aria-label={`Produto do estoque para ${item.descricao}`}
                         value={linha.produtoId}
                         onChange={(e) => ajustar(item.numero, { produtoId: e.target.value })}
-                        className="min-h-11 w-full rounded-[10px] border border-input bg-card px-3 focus-visible:outline-3 focus-visible:outline-ring"
+                        className="campo-select"
                       >
                         <option value="">➕ Criar produto novo</option>
                         {escolhido && !escolhido.ativo && <option value={escolhido.id}>{escolhido.nome} (desativado)</option>}
@@ -222,13 +239,13 @@ export function NFePreview({
                           <option key={p.id} value={p.id}>{p.nome} — {p.sku}</option>
                         ))}
                       </select>
-                      <span className={cn('mt-1 block text-[13px]', linha.produtoId ? 'text-go' : 'text-warn')}>
+                      <span className={cn('mt-1 block text-[13px]', linha.produtoId ? 'text-go-ink' : 'text-warn')}>
                         {linha.produtoId
                           ? mudouEscolha || !casamento.via ? 'Escolhido por você' : ROTULO_VIA[casamento.via]
                           : 'Produto novo'}
                       </span>
                       {!linha.produtoId && (
-                        <div className="mt-2 grid grid-cols-2 gap-2 rounded-[10px] bg-mist p-2.5">
+                        <div className="mt-2 grid grid-cols-2 gap-2 rounded-lg border border-border bg-surface p-2.5">
                           <label className="col-span-full grid gap-1 text-[13px] text-muted-foreground">
                             Nome
                             <Input value={linha.nome} onChange={(e) => ajustar(item.numero, { nome: e.target.value })} />
@@ -269,14 +286,14 @@ export function NFePreview({
       )}
 
       {problemas.length > 0 && !bloqueada && (
-        <ul role="alert" className="mt-3 list-disc space-y-1 pl-5 text-sm text-bad">
+        <ul role="alert" className="mx-5 mt-4 list-disc space-y-1 rounded-lg border border-bad/30 bg-bad-bg py-3 pr-3 pl-8 text-sm text-bad">
           {problemas.map((p) => <li key={p}>{p}</li>)}
         </ul>
       )}
-      {lancar.error && <p role="alert" className="mt-3 text-sm text-bad">{mensagemDeErro(lancar.error)}</p>}
-      {depara.isError && <p role="alert" className="mt-3 text-sm text-bad">{mensagemDeErro(depara.error)}</p>}
+      {lancar.error && <p role="alert" className="mx-5 mt-3 text-sm text-bad">{mensagemDeErro(lancar.error)}</p>}
+      {depara.isError && <p role="alert" className="mx-5 mt-3 text-sm text-bad">{mensagemDeErro(depara.error)}</p>}
 
-      <div className="mt-4 flex flex-wrap items-center justify-end gap-2.5">
+      <div className="mt-4 flex flex-wrap items-center justify-end gap-2.5 rounded-b-xl border-t border-border bg-surface px-5 py-4">
         <span className="mr-auto text-sm text-muted-foreground">
           {qtd(totalUnidades)} unidades em {linhas.length} produtos
         </span>

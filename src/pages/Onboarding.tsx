@@ -2,10 +2,9 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
 import { useNavigate } from 'react-router'
 import { z } from 'zod'
-import { Marca } from '@/components/Marca'
-import { RodapeLegal } from '@/components/RodapeLegal'
+import { TelaAuth } from '@/components/TelaAuth'
+import { Aviso } from '@/components/ui/aviso'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { FieldError, Label } from '@/components/ui/label'
 import { useCriarLoja } from '@/hooks/useLoja'
@@ -33,41 +32,35 @@ export default function Onboarding() {
   })
 
   return (
-    <main className="grid min-h-screen place-items-center bg-mist px-4 py-10">
-      <div className="w-full max-w-[460px] space-y-6">
-        <Marca className="justify-center" />
-        <Card className="space-y-5 p-6">
-          <div className="space-y-1">
-            <h1 className="text-2xl font-bold">Cadastre sua loja</h1>
-            <p className="text-sm text-muted-foreground">
-              Com o WhatsApp do dono, avisamos quando um produto chegar ao mínimo que você definir.
-            </p>
-          </div>
+    <TelaAuth
+      titulo="Cadastre sua loja"
+      apoio="Com o WhatsApp do dono, avisamos quando um produto chegar ao mínimo que você definir."
+      rodape={
+        <Button variant="link" className="text-sm" onClick={() => supabase.auth.signOut()}>
+          Sair
+        </Button>
+      }
+    >
+      <form onSubmit={enviar} className="grid gap-4" noValidate>
+        <Label>
+          Nome da loja
+          <Input autoFocus placeholder="Mercadinho São José" aria-invalid={!!errors.nome} {...form.register('nome')} />
+          <FieldError>{errors.nome?.message}</FieldError>
+        </Label>
+        <Label>
+          <span>
+            WhatsApp do dono <span className="font-normal text-muted-foreground">(opcional)</span>
+          </span>
+          <Input type="tel" inputMode="tel" placeholder="(27) 99999-0000" aria-invalid={!!errors.whatsapp} {...form.register('whatsapp')} />
+          <FieldError>{errors.whatsapp?.message}</FieldError>
+        </Label>
 
-          <form onSubmit={enviar} className="grid gap-3" noValidate>
-            <Label>
-              Nome da loja
-              <Input autoFocus placeholder="Mercadinho São José" aria-invalid={!!errors.nome} {...form.register('nome')} />
-              <FieldError>{errors.nome?.message}</FieldError>
-            </Label>
-            <Label>
-              WhatsApp do dono (opcional)
-              <Input type="tel" inputMode="tel" placeholder="(27) 99999-0000" aria-invalid={!!errors.whatsapp} {...form.register('whatsapp')} />
-              <FieldError>{errors.whatsapp?.message}</FieldError>
-            </Label>
+        {criar.error && <Aviso role="alert" tom="erro">{mensagemDeErro(criar.error)}</Aviso>}
 
-            {criar.error && <p role="alert" className="text-sm text-bad">{mensagemDeErro(criar.error)}</p>}
-
-            <Button type="submit" disabled={criar.isPending} className="mt-1">
-              {criar.isPending ? 'Criando…' : 'Criar loja'}
-            </Button>
-          </form>
-        </Card>
-        <p className="text-center text-sm">
-          <Button variant="link" onClick={() => supabase.auth.signOut()}>Sair</Button>
-        </p>
-        <RodapeLegal />
-      </div>
-    </main>
+        <Button type="submit" disabled={criar.isPending} className="mt-1">
+          {criar.isPending ? 'Criando…' : 'Criar loja'}
+        </Button>
+      </form>
+    </TelaAuth>
   )
 }

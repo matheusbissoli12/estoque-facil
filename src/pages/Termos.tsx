@@ -9,7 +9,7 @@ export default function Termos() {
       <p>
         Estes termos regem o uso do Estoque Fácil, serviço de controle de estoque oferecido por <b>{EMPRESA.nome}</b>, CNPJ{' '}
         {EMPRESA.cnpj} (“nós”), à loja que cria uma conta (“você”). Ao criar a conta, você declara ter lido e aceitado estes termos
-        e a <Link to="/privacidade" className="text-go underline">Política de privacidade</Link>.
+        e a <Link to="/privacidade" className="text-go-ink underline">Política de privacidade</Link>.
       </p>
 
       <h2>1. O serviço</h2>

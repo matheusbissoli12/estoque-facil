@@ -2,6 +2,8 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useEffect, useRef } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { z } from 'zod'
+import { X } from 'lucide-react'
+import { Aviso } from '@/components/ui/aviso'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { FieldError, Label } from '@/components/ui/label'
@@ -63,7 +65,7 @@ export function ProdutoDialog({
       ref={ref}
       onClose={onFechar}
       aria-labelledby="produto-titulo"
-      className="m-auto w-[min(560px,94vw)] rounded-2xl border border-border bg-card p-[22px] text-foreground backdrop:bg-black/50"
+      className="m-auto w-[min(580px,94vw)] rounded-2xl border border-border bg-card p-0 text-foreground shadow-pop backdrop:bg-black/40 backdrop:backdrop-blur-[2px]"
     >
       {/* Montado a cada abertura: formulário e mensagens de erro começam limpos. */}
       {aberto && <Formulario key={produto?.id ?? 'novo'} lojaId={lojaId} produto={produto} onFechar={onFechar} />}
@@ -118,10 +120,18 @@ function Formulario({ lojaId, produto, onFechar }: { lojaId: string; produto: Pr
   const erro = mutacao.error ?? ativar.error
 
   return (
-    <form onSubmit={salvar} noValidate className="grid grid-cols-2 gap-3">
-      <h2 id="produto-titulo" className="col-span-full text-[22px] font-bold">
-        {produto ? 'Editar produto' : 'Novo produto'}
-      </h2>
+    <form onSubmit={salvar} noValidate className="grid grid-cols-2 gap-x-3 gap-y-4 p-6 pb-0">
+      <div className="col-span-full flex items-start justify-between gap-3">
+        <div>
+          <h2 id="produto-titulo" className="text-xl font-bold">{produto ? 'Editar produto' : 'Novo produto'}</h2>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            {produto ? 'Mudar a quantidade registra um ajuste de contagem.' : 'A quantidade inicial entra como entrada manual.'}
+          </p>
+        </div>
+        <Button type="button" variant="ghost" size="icon" className="-mt-1 -mr-2 text-muted-foreground" onClick={onFechar} aria-label="Fechar">
+          <X className="size-5" />
+        </Button>
+      </div>
 
       <Label className="col-span-full">
         Nome
@@ -160,10 +170,10 @@ function Formulario({ lojaId, produto, onFechar }: { lojaId: string; produto: Pr
       </Label>
 
       {produto && diferenca !== 0 && (
-        <p className="col-span-full rounded-[10px] bg-mist p-3 text-sm">
+        <Aviso className="col-span-full">
           O estoque vai de {qtd(produto.quantidade)} para {qtd(novaQtd)}: {diferenca > 0 ? '+' : '−'}
           {qtd(Math.abs(diferenca))} {produto.unidade} registrado como <b>ajuste de contagem</b>.
-        </p>
+        </Aviso>
       )}
 
       {erro && (
@@ -172,7 +182,7 @@ function Formulario({ lojaId, produto, onFechar }: { lojaId: string; produto: Pr
         </p>
       )}
 
-      <div className="col-span-full mt-3 flex flex-wrap items-center justify-end gap-2.5">
+      <div className="col-span-full -mx-6 mt-2 flex flex-wrap items-center justify-end gap-2.5 rounded-b-2xl border-t border-border bg-surface px-6 py-4">
         {produto && (
           <Button type="button" variant="ghost" className="mr-auto text-muted-foreground" onClick={alternarAtivo} disabled={ativar.isPending}>
             {produto.ativo ? 'Desativar produto' : 'Reativar produto'}

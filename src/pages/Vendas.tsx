@@ -1,8 +1,9 @@
-import { X } from 'lucide-react'
+import { Plus, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Cabecalho } from '@/components/AppLayout'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { Card, CardTitulo } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useLojaAtual } from '@/hooks/useLojaAtual'
@@ -21,9 +22,6 @@ import {
   type Periodo,
 } from '@/lib/vendas'
 
-const classeSelect =
-  'min-h-11 w-full rounded-[10px] border border-input bg-card px-3 focus-visible:outline-3 focus-visible:outline-ring'
-
 export default function Vendas() {
   const loja = useLojaAtual()
   const produtos = useProdutos(loja.id)
@@ -31,7 +29,7 @@ export default function Vendas() {
 
   return (
     <>
-      <Cabecalho titulo="Histórico de vendas" apoio="Toda venda — manual ou vinda da loja — desconta o estoque na hora." />
+      <Cabecalho titulo="Vendas" apoio="Toda venda — manual ou vinda da loja — desconta o estoque na hora." />
       <div className="grid items-start gap-5 min-[901px]:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
         <NovaVenda lojaId={loja.id} produtos={(produtos.data ?? []).filter((p) => p.ativo)} carregando={produtos.isPending} />
         <Historico lojaId={loja.id} periodo={periodo} onPeriodo={setPeriodo} />
@@ -82,7 +80,7 @@ function NovaVenda({ lojaId, produtos, carregando }: { lojaId: string; produtos:
   if (!produtos.length) {
     return (
       <Card className="bg-mist">
-        <h2 className="text-[17px] font-bold">Registrar venda manual</h2>
+        <h2 className="text-base font-semibold">Registrar venda manual</h2>
         <p className="mt-2 text-sm">Cadastre produtos no Estoque (ou dê entrada por NF-e) para lançar vendas.</p>
       </Card>
     )
@@ -90,7 +88,7 @@ function NovaVenda({ lojaId, produtos, carregando }: { lojaId: string; produtos:
 
   return (
     <Card className="grid gap-3">
-      <h2 className="text-[17px] font-bold">Registrar venda manual</h2>
+      <CardTitulo titulo="Registrar venda manual" apoio="Desconta o estoque assim que for registrada." />
       <form
         className="grid grid-cols-2 gap-3"
         onSubmit={(e) => {
@@ -101,7 +99,7 @@ function NovaVenda({ lojaId, produtos, carregando }: { lojaId: string; produtos:
         <Label className="col-span-full">
           Produto
           <select
-            className={classeSelect}
+            className="campo-select"
             value={selecionado?.id ?? ''}
             onChange={(e) => {
               setProdutoId(e.target.value)
@@ -130,11 +128,13 @@ function NovaVenda({ lojaId, produtos, carregando }: { lojaId: string; produtos:
             {noCarrinho > 0 && <> · {qtd(noCarrinho)} já nesta venda</>}
           </p>
         )}
-        <Button type="submit" variant="outline" className="col-span-full">Adicionar à venda</Button>
+        <Button type="submit" variant="outline" className="col-span-full">
+          <Plus className="size-4" aria-hidden /> Adicionar à venda
+        </Button>
       </form>
 
       {carrinho.length > 0 && (
-        <div className="border-t border-border pt-3">
+        <div className="rounded-lg border border-border bg-surface p-3">
           <ul className="grid gap-1.5" aria-label="Itens desta venda">
             {carrinho.map((i) => {
               const p = porId.get(i.produtoId)
@@ -156,7 +156,7 @@ function NovaVenda({ lojaId, produtos, carregando }: { lojaId: string; produtos:
               )
             })}
           </ul>
-          <p className="mt-2 flex justify-between font-semibold">
+          <p className="mt-2 flex justify-between border-t border-border pt-2 font-semibold">
             <span>Total</span>
             <span className="tabular-nums">{brl(totalCarrinho(carrinho))}</span>
           </p>
@@ -164,7 +164,7 @@ function NovaVenda({ lojaId, produtos, carregando }: { lojaId: string; produtos:
       )}
 
       {aviso && (
-        <p role={aviso.tipo === 'erro' ? 'alert' : 'status'} className={cn('text-sm', aviso.tipo === 'erro' ? 'text-bad' : 'text-go')}>
+        <p role={aviso.tipo === 'erro' ? 'alert' : 'status'} className={cn('text-sm', aviso.tipo === 'erro' ? 'text-bad' : 'text-go-ink')}>
           {aviso.texto}
         </p>
       )}
@@ -183,23 +183,37 @@ function Historico({ lojaId, periodo, onPeriodo }: { lojaId: string; periodo: Pe
 
   return (
     <Card>
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm" aria-live="polite">
-          {vendas.data ? (
-            <>
-              <b>{concluidas.length}</b> venda{concluidas.length === 1 ? '' : 's'} · <b>{brl(total)}</b>
-              {concluidas.length > 0 && <span className="text-muted-foreground"> · ticket médio {brl(total / concluidas.length)}</span>}
-            </>
-          ) : (
-            ' '
-          )}
-        </p>
-        <select aria-label="Período" value={periodo} onChange={(e) => onPeriodo(e.target.value as Periodo)} className={cn(classeSelect, 'w-auto')}>
+      <CardTitulo titulo="Histórico">
+        <div role="radiogroup" aria-label="Período" className="inline-flex rounded-lg bg-surface p-1 ring-1 ring-border ring-inset">
           {(Object.keys(ROTULO_PERIODO) as Periodo[]).map((p) => (
-            <option key={p} value={p}>{ROTULO_PERIODO[p]}</option>
+            <button
+              key={p}
+              type="button"
+              role="radio"
+              aria-checked={periodo === p}
+              onClick={() => onPeriodo(p)}
+              className={cn(
+                'min-h-9 cursor-pointer rounded-md px-3 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-go',
+                periodo === p && 'bg-card text-foreground shadow-card',
+              )}
+            >
+              {ROTULO_PERIODO[p]}
+            </button>
           ))}
-        </select>
-      </div>
+        </div>
+      </CardTitulo>
+      <dl className="my-4 grid grid-cols-3 divide-x divide-border rounded-lg border border-border" aria-live="polite">
+        {[
+          ['Total vendido', vendas.data ? brl(total) : '—'],
+          ['Vendas', vendas.data ? String(concluidas.length) : '—'],
+          ['Ticket médio', concluidas.length ? brl(total / concluidas.length) : '—'],
+        ].map(([rotulo, valor]) => (
+          <div key={rotulo} className="px-3.5 py-3">
+            <dt className="text-xs text-muted-foreground">{rotulo}</dt>
+            <dd className="mt-0.5 font-display text-lg font-bold whitespace-nowrap tabular-nums">{valor}</dd>
+          </div>
+        ))}
+      </dl>
 
       {vendas.isPending ? (
         <p className="text-muted-foreground" role="status">Carregando vendas…</p>
@@ -208,8 +222,8 @@ function Historico({ lojaId, periodo, onPeriodo }: { lojaId: string; periodo: Pe
       ) : vendas.data.length === 0 ? (
         <p className="py-4 text-sm text-muted-foreground">Nenhuma venda {periodo === 'hoje' ? 'hoje' : 'neste período'}.</p>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="stack w-full border-collapse [&_td]:border-b [&_td]:border-border [&_td]:px-2 [&_td]:py-2.5 [&_td]:align-top [&_th]:border-b [&_th]:border-border [&_th]:px-2 [&_th]:py-2.5 [&_th]:text-left [&_th]:text-[13px] [&_th]:font-medium [&_th]:text-muted-foreground">
+        <div className="-mx-5 -mb-5 overflow-x-auto border-t border-border">
+          <table className="tabela topo stack">
             <thead>
               <tr>
                 <th>Data</th>
@@ -226,7 +240,7 @@ function Historico({ lojaId, periodo, onPeriodo }: { lojaId: string; periodo: Pe
             </tbody>
           </table>
           {vendas.data.length >= LIMITE_HISTORICO && (
-            <p className="mt-2 text-[13px] text-muted-foreground">Mostrando as {LIMITE_HISTORICO} vendas mais recentes do período.</p>
+            <p className="px-5 py-3 text-[13px] text-muted-foreground">Mostrando as {LIMITE_HISTORICO} vendas mais recentes do período.</p>
           )}
         </div>
       )}
@@ -245,19 +259,17 @@ function LinhaVenda({ lojaId, venda }: { lojaId: string; venda: Venda }) {
       <tr className={cn(cancelada && 'text-muted-foreground', confirmando && '[&>td]:border-b-0')}>
         <td data-l="Data" className="whitespace-nowrap">{dataHora(venda.vendida_em)}</td>
         <td data-l="Origem">
-          <span
-            className={cn('rounded-full px-2 py-0.5 text-xs whitespace-nowrap', manual ? 'bg-mist' : 'bg-foreground text-background')}
-            title={venda.pedido_externo ? `Pedido ${venda.pedido_externo}` : undefined}
-          >
+          <Badge tom={manual ? 'neutro' : 'escuro'} title={venda.pedido_externo ? `Pedido ${venda.pedido_externo}` : undefined}>
             {ROTULO_ORIGEM[venda.origem] ?? venda.origem}
-          </span>
+            {venda.pedido_externo && <span className="opacity-70">#{venda.pedido_externo}</span>}
+          </Badge>
         </td>
         <td data-l="Itens" className={cn(cancelada && 'line-through')}>
           {venda.itens.map((i) => `${qtd(i.quantidade)}× ${i.produto}`).join(', ')}
         </td>
         <td data-l="Total" className="text-right whitespace-nowrap tabular-nums">
           <span className={cn(cancelada && 'line-through')}>{brl(venda.total)}</span>
-          {cancelada && <div className="text-xs font-semibold text-bad">Cancelada</div>}
+          {cancelada && <div className="mt-1"><Badge tom="erro">Cancelada</Badge></div>}
         </td>
         <td data-l="" className="text-right">
           {manual && !cancelada && !confirmando && (
@@ -270,7 +282,7 @@ function LinhaVenda({ lojaId, venda }: { lojaId: string; venda: Venda }) {
       {confirmando && (
         <tr>
           <td colSpan={5} data-l="" data-cheia>
-            <div role="group" aria-label="Confirmar cancelamento" className="flex flex-wrap items-center justify-end gap-2 rounded-[10px] bg-mist p-2.5">
+            <div role="group" aria-label="Confirmar cancelamento" className="flex flex-wrap items-center justify-end gap-2 rounded-lg bg-mist p-2.5">
               <span className="mr-auto text-sm">Cancelar esta venda e devolver os itens ao estoque?</span>
               <span className="flex gap-2">
                 <Button size="sm" variant="outline" onClick={() => setConfirmando(false)} disabled={cancelar.isPending}>
@@ -278,7 +290,7 @@ function LinhaVenda({ lojaId, venda }: { lojaId: string; venda: Venda }) {
                 </Button>
                 <Button
                   size="sm"
-                  className="bg-bad hover:bg-bad/90"
+                  variant="destructive"
                   disabled={cancelar.isPending}
                   onClick={() => cancelar.mutate(venda.id, { onSuccess: () => setConfirmando(false) })}
                 >

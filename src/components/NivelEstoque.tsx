@@ -25,14 +25,14 @@ export function NivelEstoque({
   const s = situacao({ quantidade, minimo })
   const pct = (v: number) => `${Math.min(100, (v / Math.max(escala, 1)) * 100)}%`
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-b border-border py-2 last:border-b-0">
-      <span className="truncate" title={nome}>{nome}</span>
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 border-b border-border py-2.5 text-sm last:border-b-0">
+      <span className="truncate font-medium" title={nome}>{nome}</span>
       <span className="text-right whitespace-nowrap tabular-nums">
-        {qtd(quantidade)} <span className="text-muted-foreground">/ mín {qtd(minimo)}</span>
+        {qtd(quantidade)} <span className="text-xs text-muted-foreground">/ mín {qtd(minimo)}</span>
       </span>
       {!compacto && (
         <div
-          className="relative col-span-full h-2.5 overflow-hidden rounded-full bg-mist"
+          className="relative col-span-full h-2 overflow-hidden rounded-full bg-surface ring-1 ring-border ring-inset"
           role="meter"
           aria-label={`Nível de ${nome}`}
           aria-valuenow={quantidade}

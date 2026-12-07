@@ -30,7 +30,9 @@ Todas as telas do protótipo existem. As telas da área logada são carregadas s
 
 ## Identidade visual (do protótipo)
 
-Ferramenta de trabalho de lojista, direta e calma. Etiqueta de prateleira de almoxarifado: cada produto com barra de nível e traço do mínimo. Cores em `src/index.css` (tokens `go` #00a862, `mist`, `warn`, `bad`, `side`), Space Grotesk nos títulos (`font-display`) e Inter no texto. Claro/escuro automático via `light-dark()`. Barra lateral escura; no celular (≤ 860px) vira linha rolável no topo. Alvos de toque com no mínimo 44px.
+Ferramenta de trabalho de lojista, direta e calma, com acabamento de produto SaaS. Etiqueta de prateleira de almoxarifado: cada produto com barra de nível e traço do mínimo. Cores em `src/index.css`: fundo neutro (`background`), cartões brancos com `shadow-card`, `surface` (cabeçalho de tabela, blocos), `go` #00a862 como única cor de marca e `go-ink` para texto verde (contraste AA), `warn`/`bad` com fundos `warn-bg`/`bad-bg`, `side*` para a barra lateral (sempre escura). Space Grotesk nos títulos (`font-display`) e Inter no texto. Claro/escuro automático via `light-dark()`. Barra lateral com ícones em grupos (Operação / Automação) e a loja no rodapé; no celular (≤ 860px) vira linha rolável no topo. Alvos de toque com no mínimo 44px.
+
+Peças prontas — usar em vez de repetir classes: `Button`/`LinkBotao` (variantes default, outline, ghost, destructive, link), `Card` + `CardTitulo`, `Input`, `Select` (ou a classe `.campo-select`), `Badge` (tons neutro, ok, aviso, erro, escuro; `ponto` para a bolinha), `Aviso` (info, aviso, erro), tabela com `className="tabela stack"` (`topo` alinha no topo; `stack` vira lista de etiquetas no celular com `data-l` em cada `td`), `Cabecalho` e `Carregando` (em `AppLayout`), `TelaAuth` (login, cadastro, nova senha, onboarding).
 
 ## Estrutura de pastas
 

@@ -1,12 +1,12 @@
-import { Plus } from 'lucide-react'
+import { Package, Pencil, Plus, Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router'
-import { Cabecalho } from '@/components/AppLayout'
+import { Cabecalho, Carregando } from '@/components/AppLayout'
 import { ProdutoDialog } from '@/components/ProdutoDialog'
 import { SituacaoTag } from '@/components/SituacaoTag'
-import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Button, LinkBotao } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
+import { Input, Select } from '@/components/ui/input'
 import { useLojaAtual } from '@/hooks/useLojaAtual'
 import { useAtualizarMinimo, useProdutos, type Produto } from '@/hooks/useProdutos'
 import { combinaBusca, situacao } from '@/lib/estoque'
@@ -44,47 +44,54 @@ export default function Estoque() {
       </Cabecalho>
 
       {produtos.isPending ? (
-        <p className="text-muted-foreground" role="status">Carregando produtos…</p>
+        <Carregando texto="Carregando produtos…" />
       ) : produtos.isError && !produtos.data ? (
         <p className="text-bad" role="alert">{mensagemDeErro(produtos.error)}</p>
       ) : !temProdutos && filtro !== 'inativos' ? (
-        <Card className="grid justify-items-start gap-3 border-dashed bg-mist">
-          <h2 className="text-xl font-bold">Nenhum produto ainda</h2>
-          <p className="text-sm">
+        <Card className="grid justify-items-center gap-3 border-dashed px-6 py-12 text-center shadow-none">
+          <span className="grid size-12 place-items-center rounded-xl bg-mist text-go-ink" aria-hidden>
+            <Package className="size-6" />
+          </span>
+          <h2 className="text-lg font-semibold">Nenhum produto ainda</h2>
+          <p className="max-w-md text-sm text-muted-foreground">
             O jeito mais rápido é dar entrada pela nota fiscal do fornecedor: os itens viram produtos com quantidade e custo.
           </p>
-          <div className="flex flex-wrap gap-2.5">
-            <Link to="/entrada" className="inline-flex min-h-11 items-center rounded-[10px] bg-primary px-4 font-semibold text-primary-foreground">
-              Entrada por NF-e
-            </Link>
+          <div className="mt-1 flex flex-wrap justify-center gap-2.5">
+            <LinkBotao to="/entrada">Entrada por NF-e</LinkBotao>
             <Button variant="outline" onClick={() => abrir(null)}>Cadastrar à mão</Button>
           </div>
         </Card>
       ) : (
-        <>
-          <div className="mb-3.5 flex flex-wrap gap-2.5">
-            <Input
-              className="max-w-80"
+        <Card className="overflow-hidden p-0">
+          <div className="flex flex-wrap items-center gap-2.5 border-b border-border p-3">
+            <span className="relative w-full max-w-80">
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+              <Input
+                className="pl-9"
               placeholder="Buscar por nome, SKU ou EAN"
               aria-label="Buscar"
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
-            />
-            <select
+              />
+            </span>
+            <Select
               aria-label="Filtro"
               value={filtro}
               onChange={(e) => setFiltro(e.target.value as Filtro)}
-              className="min-h-11 max-w-56 rounded-[10px] border border-input bg-card px-3 focus-visible:outline-3 focus-visible:outline-ring"
+              className="w-auto"
             >
               <option value="">Todos</option>
               <option value="low">Abaixo do mínimo</option>
               <option value="near">Perto do mínimo</option>
               <option value="inativos">Desativados</option>
-            </select>
+            </Select>
+            <span className="ml-auto text-[13px] text-muted-foreground tabular-nums">
+              {lista.length} produto{lista.length === 1 ? '' : 's'}
+            </span>
           </div>
 
           <div className="overflow-x-auto">
-            <table className="stack w-full border-collapse [&_td]:border-b [&_td]:border-border [&_td]:px-2 [&_td]:py-2.5 [&_th]:border-b [&_th]:border-border [&_th]:px-2 [&_th]:py-2.5 [&_th]:text-left [&_th]:text-[13px] [&_th]:font-medium [&_th]:text-muted-foreground">
+            <table className="tabela stack">
               <thead>
                 <tr>
                   <th>SKU</th>
@@ -100,8 +107,8 @@ export default function Estoque() {
               <tbody>
                 {lista.map((p) => (
                   <tr key={p.id} className={p.ativo ? '' : 'opacity-60'}>
-                    <td data-l="SKU" className="whitespace-nowrap">{p.sku}</td>
-                    <td data-l="Produto">{p.nome}</td>
+                    <td data-l="SKU" className="font-mono text-[13px] whitespace-nowrap text-muted-foreground">{p.sku}</td>
+                    <td data-l="Produto" className="font-medium">{p.nome}</td>
                     <td data-l="Qtd" className="text-right whitespace-nowrap tabular-nums">
                       {qtd(p.quantidade)} <span className="text-[13px] text-muted-foreground">{p.unidade}</span>
                     </td>
@@ -110,23 +117,23 @@ export default function Estoque() {
                     </td>
                     <td data-l="Custo" className="text-right whitespace-nowrap tabular-nums">{brl(p.custo)}</td>
                     <td data-l="Preço" className="text-right whitespace-nowrap tabular-nums">{brl(p.preco)}</td>
-                    <td data-l="Situação">{p.ativo ? <SituacaoTag quantidade={p.quantidade} minimo={p.minimo} /> : <span className="text-[13px]">Desativado</span>}</td>
+                    <td data-l="Situação">{p.ativo ? <SituacaoTag quantidade={p.quantidade} minimo={p.minimo} /> : <Badge>Desativado</Badge>}</td>
                     <td data-l="" className="text-right">
-                      <Button variant="outline" size="sm" onClick={() => abrir(p)} aria-label={`Editar ${p.nome}`}>
-                        Editar
+                      <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground" onClick={() => abrir(p)} aria-label={`Editar ${p.nome}`}>
+                        <Pencil className="size-3.5" aria-hidden /> Editar
                       </Button>
                     </td>
                   </tr>
                 ))}
                 {lista.length === 0 && (
                   <tr>
-                    <td colSpan={8} className="text-muted-foreground">Nenhum produto encontrado.</td>
+                    <td colSpan={8} className="py-10 text-center! text-muted-foreground">Nenhum produto encontrado.</td>
                   </tr>
                 )}
               </tbody>
             </table>
           </div>
-        </>
+        </Card>
       )}
 
       <ProdutoDialog
@@ -160,7 +167,7 @@ function MinimoInput({ lojaId, produto }: { lojaId: string; produto: Produto }) 
         min={0}
         step="any"
         inputMode="decimal"
-        className="min-h-9.5 w-20 text-right"
+        className="min-h-9 w-20 text-right tabular-nums"
         aria-label={`Mínimo de ${produto.nome}`}
         value={exibido}
         onChange={(e) => setValor(e.target.value)}

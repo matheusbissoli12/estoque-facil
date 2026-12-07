@@ -1,21 +1,34 @@
 @import "tailwindcss";
 
-/* Identidade do protótipo: etiqueta de almoxarifado.
-   Branco, tinta #0b0b10, verde sinal #00a862, névoa #eafaf2; Space Grotesk + Inter. */
+/* Identidade do protótipo (etiqueta de almoxarifado), em versão de produto:
+   fundo neutro levemente cinza, cartões brancos com sombra suave, tinta #0f1419,
+   verde sinal #00a862 como única cor de marca; Space Grotesk nos títulos + Inter. */
 :root {
   color-scheme: light dark;
-  --background: light-dark(#ffffff, #07130d);
-  --foreground: light-dark(#0b0b10, #e9f3ee);
-  --card: light-dark(#ffffff, #0c1c14);
-  --muted-foreground: light-dark(#5b5f6b, #9fb3a8);
-  --border: light-dark(#e3e6ea, #1d2d25);
-  --mist: light-dark(#eafaf2, #0f2a1d);
+  --background: light-dark(#f5f6f8, #0b0d10);
+  --foreground: light-dark(#0f1419, #e8eaed);
+  --card: light-dark(#ffffff, #13161b);
+  --muted-foreground: light-dark(#5d6470, #9aa1ad);
+  --border: light-dark(#e3e6eb, #252a32);
+  --border-strong: light-dark(#cfd4db, #343a44);
+  /* superfície secundária: cabeçalho de tabela, blocos de código, linhas de destaque */
+  --surface: light-dark(#f8f9fb, #171b21);
+  --mist: light-dark(#ebf9f2, #0f2a1d);
   --go: #00a862;
-  --warn: light-dark(#c2410c, #fb923c);
+  /* verde para texto sobre fundo claro (contraste AA) */
+  --go-ink: light-dark(#047a4a, #34d399);
+  --warn: light-dark(#b45309, #fbbf24);
+  --warn-bg: light-dark(#fff7ed, #2a1d0b);
   --bad: light-dark(#d1242f, #ff6b6b);
-  /* barra lateral: tinta sobre fundo, invertida no escuro */
-  --side: light-dark(#0b0b10, #e9f3ee);
-  --side-foreground: light-dark(#ffffff, #07130d);
+  --bad-bg: light-dark(#fef2f2, #2c1214);
+  /* barra lateral: sempre escura */
+  --side: light-dark(#0e1512, #080a0c);
+  --side-foreground: #e6ece9;
+  --side-muted: #8b9690;
+  --side-hover: #ffffff12;
+  --side-border: #ffffff14;
+  --shadow-card: 0 1px 2px #1018280d, 0 1px 3px #1018280a;
+  --shadow-pop: 0 12px 32px -8px #10182833, 0 4px 8px -4px #1018281a;
 }
 
 @theme inline {
@@ -25,26 +38,66 @@
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--foreground);
-  --color-muted: var(--mist);
+  --color-muted: var(--surface);
   --color-muted-foreground: var(--muted-foreground);
+  --color-surface: var(--surface);
   --color-border: var(--border);
-  --color-input: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-input: var(--border-strong);
   --color-ring: var(--go);
   --color-primary: var(--go);
   --color-primary-foreground: #ffffff;
   --color-destructive: var(--bad);
   --color-mist: var(--mist);
   --color-go: var(--go);
+  --color-go-ink: var(--go-ink);
   --color-warn: var(--warn);
+  --color-warn-bg: var(--warn-bg);
   --color-bad: var(--bad);
+  --color-bad-bg: var(--bad-bg);
   --color-side: var(--side);
   --color-side-foreground: var(--side-foreground);
+  --color-side-muted: var(--side-muted);
+  --color-side-hover: var(--side-hover);
+  --color-side-border: var(--side-border);
+  --shadow-card: var(--shadow-card);
+  --shadow-pop: var(--shadow-pop);
 }
 
 @layer base {
   * { @apply border-border; min-width: 0; }
-  body { @apply bg-background text-foreground font-sans antialiased; overflow-x: clip; }
-  h1, h2, h3 { @apply font-display; line-height: 1.1; text-wrap: balance; }
+  body { @apply bg-background text-foreground font-sans antialiased; overflow-x: clip; font-feature-settings: "cv11", "ss01"; }
+  h1, h2, h3 { @apply font-display; line-height: 1.15; text-wrap: balance; letter-spacing: -0.01em; }
+  ::selection { background: color-mix(in srgb, var(--go) 25%, transparent); }
+}
+
+@layer components {
+  /* Select nativo com a mesma cara do Input (seta desenhada, sem a do sistema). */
+  .campo-select {
+    @apply min-h-11 w-full cursor-pointer appearance-none rounded-lg border border-input bg-card pr-9 pl-3 text-[15px] text-foreground shadow-xs transition-[border-color,box-shadow] outline-none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%238a919c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+  }
+  .campo-select:focus-visible { @apply border-go ring-3 ring-go/20; }
+  .campo-select:disabled { @apply cursor-not-allowed opacity-60; }
+
+  /* Tabela padrão: cabeçalho discreto em caixa alta, linhas com hover. */
+  .tabela { @apply w-full border-collapse text-[15px]; }
+  .tabela th {
+    @apply border-b border-border bg-surface px-3 py-2.5 text-left text-xs font-medium tracking-wide whitespace-nowrap text-muted-foreground uppercase;
+  }
+  .tabela td { @apply border-b border-border px-3 py-3 align-middle; }
+  .tabela tbody tr:last-child > td { @apply border-b-0; }
+  .tabela tbody tr { @apply transition-colors; }
+  .tabela tbody tr:hover > td { background: color-mix(in srgb, var(--surface) 70%, transparent); }
+  .tabela.topo td { @apply align-top; }
+
+  /* Texto corrido das páginas legais. */
+  .texto-legal h2 { @apply mt-9 mb-2 text-lg font-semibold; }
+  .texto-legal p { @apply mt-3; }
+  .texto-legal ul { @apply mt-2 list-disc pl-6; }
+  .texto-legal li { @apply mt-1.5; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -54,10 +107,12 @@
 /* Tabela que vira lista de "etiquetas" no celular: cada <td data-l="Rótulo"> mostra o rótulo à esquerda. */
 @media (max-width: 600px) {
   .stack thead { display: none; }
-  .stack tr { display: grid; padding-block: 10px; border-bottom: 1px solid var(--border); }
-  .stack td { display: flow-root; border: 0 !important; padding: 3px 0 3px 8em !important; text-align: start !important; }
-  .stack td::before { content: attr(data-l); float: inline-start; width: 7.5em; margin-inline-start: -8em; color: var(--muted-foreground); }
+  .stack tr { display: grid; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+  .stack tbody tr:last-child { border-bottom: 0; }
+  .stack td { display: flow-root; border: 0 !important; padding: 3px 0 3px 7.5rem !important; text-align: start !important; }
+  .stack td::before { content: attr(data-l); float: inline-start; width: 7rem; margin-inline-start: -7.5rem; font-family: var(--font-sans); color: var(--muted-foreground); font-size: 13px; }
   .stack td:empty { display: none; }
+  .stack tbody tr:hover > td { background: none; }
   /* Célula com controles largos: rótulo em cima, conteúdo na largura toda. */
   .stack td[data-cheia] { padding-inline-start: 0 !important; }
   .stack td[data-cheia]::before { float: none; display: block; width: auto; margin: 0 0 4px; }

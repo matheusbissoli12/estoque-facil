@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Cabecalho } from '@/components/AppLayout'
 import { NivelEstoque } from '@/components/NivelEstoque'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
+import { Aviso } from '@/components/ui/aviso'
+import { Card, CardTitulo } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { FieldError, Label } from '@/components/ui/label'
 import type { Loja } from '@/hooks/useLoja'
@@ -16,9 +17,6 @@ import { cn } from '@/lib/utils'
 
 /** Número do WhatsApp da loja (Cloud API), para o dono saber para onde mandar mensagem. Opcional. */
 const NUMERO_ASSISTENTE = import.meta.env.VITE_WHATSAPP_NUMERO as string | undefined
-
-const classeSelect =
-  'min-h-11 w-full rounded-[10px] border border-input bg-card px-3 focus-visible:outline-3 focus-visible:outline-ring'
 
 /** "+5527999990000" → "+55 27 99999-0000" */
 function formatarFone(e164: string) {
@@ -63,7 +61,7 @@ function Configuracao({ loja }: { loja: Loja }) {
 
   return (
     <Card className="grid gap-3.5">
-      <h2 className="text-[17px] font-bold">Configuração do aviso</h2>
+      <CardTitulo titulo="Configuração do aviso" apoio="Para onde vão os avisos e quando eles saem" />
       <form
         className="grid gap-1"
         onSubmit={(e) => {
@@ -89,31 +87,25 @@ function Configuracao({ loja }: { loja: Loja }) {
           </span>
         </Label>
         <FieldError>{erroFone}</FieldError>
-        {salvo && !atualizar.isPending && <span role="status" className="text-[13px] text-go">Número salvo ✓</span>}
+        {salvo && !atualizar.isPending && <span role="status" className="text-[13px] font-normal text-go-ink">Número salvo ✓</span>}
       </form>
 
-      <label className="flex items-center gap-2.5 text-[15px]">
-        <input
-          type="checkbox"
-          className="size-5.5 accent-go"
-          checked={loja.alerta_ativo}
-          onChange={(e) => atualizar.mutate({ alerta_ativo: e.target.checked })}
-        />
-        Avisar automaticamente ao atingir o mínimo
-      </label>
-      <label className="flex items-center gap-2.5 text-[15px]">
-        <input
-          type="checkbox"
-          className="size-5.5 accent-go"
-          checked={loja.resumo_diario}
-          onChange={(e) => atualizar.mutate({ resumo_diario: e.target.checked })}
-        />
-        Mandar resumo diário às 8h
-      </label>
+      <Interruptor
+        rotulo="Avisar automaticamente ao atingir o mínimo"
+        apoio="Uma mensagem por produto, quando ele cruza o mínimo."
+        ligado={loja.alerta_ativo}
+        onMudar={(v) => atualizar.mutate({ alerta_ativo: v })}
+      />
+      <Interruptor
+        rotulo="Mandar resumo diário às 8h"
+        apoio="Vendas de ontem e produtos no mínimo."
+        ligado={loja.resumo_diario}
+        onMudar={(v) => atualizar.mutate({ resumo_diario: v })}
+      />
       <Label>
         Regra de aviso
         <select
-          className={classeSelect}
+          className="campo-select font-normal"
           value={loja.alerta_regra}
           onChange={(e) => atualizar.mutate({ alerta_regra: e.target.value as Loja['alerta_regra'] })}
         >
@@ -124,7 +116,7 @@ function Configuracao({ loja }: { loja: Loja }) {
 
       {atualizar.isError && <p role="alert" className="text-sm text-bad">{mensagemDeErro(atualizar.error)}</p>}
       {!loja.whatsapp_dono && (
-        <p className="rounded-[10px] bg-mist p-3 text-sm">Cadastre o WhatsApp do dono para receber os avisos.</p>
+        <Aviso tom="aviso">Cadastre o WhatsApp do dono para receber os avisos.</Aviso>
       )}
       <p className="text-[13px] text-muted-foreground">
         Os mínimos de cada produto ficam na aba Estoque. Cada produto avisa uma vez ao cruzar o mínimo e volta a avisar depois de
@@ -147,7 +139,7 @@ function Disparos({ loja }: { loja: Loja }) {
   const escala = escalaNivel(lista)
   return (
     <Card>
-      <h2 className="text-[17px] font-bold">Produtos na faixa de aviso</h2>
+      <CardTitulo titulo="Produtos na faixa de aviso" apoio={loja.alerta_regra === 'near' ? 'No mínimo ou a até 20% dele' : 'No mínimo ou abaixo'} />
       <div className="mt-2">
         {lista.map((p) => (
           <NivelEstoque key={p.id} nome={p.nome} quantidade={p.quantidade} minimo={p.minimo} escala={escala} />
@@ -177,7 +169,7 @@ function TextoWhatsApp({ texto }: { texto: string }) {
 function Conversa({ loja }: { loja: Loja }) {
   const msgs = useMensagensWhatsApp(loja.id)
   return (
-    <section aria-label="Conversa no WhatsApp" className="rounded-[28px] bg-[#0b141a] p-2.5 shadow-[0_20px_40px_-20px_#0006]">
+    <section aria-label="Conversa no WhatsApp" className="rounded-[28px] bg-[#0b141a] p-2.5 shadow-pop ring-1 ring-black/5 min-[901px]:sticky min-[901px]:top-6">
       <div className="flex items-center gap-2.5 px-3 py-2.5 text-[#e9edef]">
         <i className="block size-8.5 rounded-full bg-go" aria-hidden />
         <div>
@@ -202,7 +194,7 @@ function Conversa({ loja }: { loja: Loja }) {
               <div
                 key={m.id}
                 className={cn(
-                  'relative max-w-[85%] rounded-[10px] px-2.5 pt-2 pb-5 text-sm whitespace-pre-line text-[#111b21]',
+                  'relative max-w-[85%] rounded-lg px-2.5 pt-2 pb-5 text-sm whitespace-pre-line text-[#111b21]',
                   // largura mínima para o horário (e o status) não passar por cima do texto curto
                   status ? 'min-w-40' : 'min-w-24',
                   doDono ? 'self-end bg-[#d9fdd3]' : 'bg-white',
@@ -223,5 +215,22 @@ function Conversa({ loja }: { loja: Loja }) {
         O dono conversa pelo próprio WhatsApp; aqui é só o histórico.
       </p>
     </section>
+  )
+}
+
+/** Interruptor liga/desliga (checkbox nativo por baixo, para teclado e leitor de tela). */
+function Interruptor({ rotulo, apoio, ligado, onMudar }: { rotulo: string; apoio?: string; ligado: boolean; onMudar: (v: boolean) => void }) {
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-4 rounded-lg border border-border p-3.5 hover:bg-surface">
+      <span>
+        <span className="block text-sm font-medium">{rotulo}</span>
+        {apoio && <span className="block text-[13px] text-muted-foreground">{apoio}</span>}
+      </span>
+      <input type="checkbox" role="switch" className="peer sr-only" checked={ligado} onChange={(e) => onMudar(e.target.checked)} />
+      <span
+        aria-hidden
+        className="relative h-6 w-11 shrink-0 rounded-full bg-border-strong transition-colors peer-checked:bg-go peer-focus-visible:ring-3 peer-focus-visible:ring-go/30 after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-5"
+      />
+    </label>
   )
 }
