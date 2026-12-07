@@ -20,4 +20,6 @@ npm run test       # testes (inclui as regras do banco, sem Docker)
 npm run build
 ```
 
+Colocar em produção (Supabase, WhatsApp, Nuvemshop): [docs/implantacao.md](docs/implantacao.md).
+
 Detalhes de arquitetura e regras de negócio: [CLAUDE.md](CLAUDE.md). Protótipo de telas: [docs/prototipo.html](docs/prototipo.html).

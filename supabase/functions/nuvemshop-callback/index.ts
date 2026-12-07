@@ -12,8 +12,15 @@ const VALIDADE_STATE_MS = 30 * 60 * 1000
 
 Deno.serve(async (req) => {
   const url = new URL(req.url)
-  const voltar = (status: string) =>
-    Response.redirect(`${(Deno.env.get('APP_URL') ?? '').replace(/\/+$/, '')}/integracoes?nuvemshop=${status}`, 302)
+  // Response.redirect exige endereço completo: sem APP_URL, explica em vez de cair com 500.
+  const app = (Deno.env.get('APP_URL') ?? '').replace(/\/+$/, '')
+  if (!/^https?:\/\//.test(app)) {
+    return new Response('Integração com a Nuvemshop sem configuração: defina o secret APP_URL (endereço do site).', {
+      status: 503,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+    })
+  }
+  const voltar = (status: string) => Response.redirect(`${app}/integracoes?nuvemshop=${status}`, 302)
 
   const code = url.searchParams.get('code')
   const state = url.searchParams.get('state')
