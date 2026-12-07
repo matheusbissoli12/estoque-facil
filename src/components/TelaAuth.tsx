@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Bell, FileText, ShoppingCart } from 'lucide-react'
+import { BotaoTema } from '@/components/BotaoTema'
 import { Marca } from '@/components/Marca'
 import { RodapeLegal } from '@/components/RodapeLegal'
 
@@ -47,7 +48,10 @@ export function TelaAuth({ titulo, apoio, children, rodape }: { titulo: string; 
       </aside>
 
       <main className="flex flex-col bg-card px-5 py-8 sm:px-10">
-        <Marca className="mb-10 min-[961px]:hidden" />
+        <div className="mb-10 flex items-center justify-between gap-3 min-[961px]:mb-0 min-[961px]:justify-end">
+          <Marca className="min-[961px]:hidden" />
+          <BotaoTema className="-mr-2 text-muted-foreground hover:bg-surface hover:text-foreground" />
+        </div>
         <div className="mx-auto my-auto w-full max-w-[400px] py-6">
           <h1 className="text-[28px] font-bold">{titulo}</h1>
           {apoio && <p className="mt-1.5 text-[15px] text-muted-foreground">{apoio}</p>}

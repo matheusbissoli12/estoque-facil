@@ -1,6 +1,7 @@
 import { Suspense, type ReactNode } from 'react'
 import { ArrowLeftRight, FileInput, LayoutDashboard, LogOut, MessageCircle, Package, Plug, type LucideIcon } from 'lucide-react'
 import { NavLink, Outlet } from 'react-router'
+import { BotaoTema } from '@/components/BotaoTema'
 import { Marca } from '@/components/Marca'
 import { useAuth } from '@/hooks/useAuth'
 import type { Loja } from '@/hooks/useLoja'
@@ -92,6 +93,7 @@ export function AppLayout({ loja }: { loja: Loja }) {
             <span className="block truncate text-sm font-medium text-white" title={loja.nome}>{loja.nome}</span>
             <span className="block truncate text-xs text-side-muted" title={session?.user.email}>{session?.user.email}</span>
           </span>
+          <BotaoTema className="-mr-1.5 text-side-muted hover:bg-side-hover hover:text-white" />
           <button
             onClick={() => supabase.auth.signOut()}
             className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-lg text-side-muted transition-colors outline-none hover:bg-side-hover hover:text-white focus-visible:ring-2 focus-visible:ring-go"
